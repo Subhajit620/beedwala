@@ -1,6 +1,13 @@
-require("dotenv").config();
+try {
+    require("dotenv").config();
+} catch {}
 
-const mongoose = require("mongoose");
+let mongoose;
+try {
+    mongoose = require("mongoose");
+} catch {
+    mongoose = require("../baanknet-froentend/baanknet-server/node_modules/mongoose");
+}
 const config = require("./config");
 const { runSync } = require("./sync");
 const logger = require("./utils/logger");

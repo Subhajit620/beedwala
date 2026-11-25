@@ -42,10 +42,10 @@ export default function LocalityExplorer({
                             <span>Spatial & Regional Discovery</span>
                         </div>
                         <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                            Kolkata Locality & Banking Hubs
+                            Pan-India Locality &amp; Banking Hubs
                         </h2>
                         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                            Browse authentic bank auction notices concentrated across Kolkata metropolitan zones and authorized financial institutions.
+                            Browse authentic bank auction notices concentrated across major metropolitan zones and authorized financial institutions across India.
                         </p>
                     </div>
 
@@ -94,7 +94,7 @@ export default function LocalityExplorer({
                                         </span>
                                     </div>
                                     <span className="text-xs font-black truncate w-full">{loc.name}</span>
-                                    <span className="text-[10px] text-slate-400 mt-0.5">Kolkata, WB</span>
+                                    <span className="text-[10px] text-slate-400 mt-0.5">Verified Auction Zone</span>
                                 </button>
                             );
                         })}

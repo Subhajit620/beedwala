@@ -50,13 +50,13 @@ export default function Home() {
     const [vipSubscribed, setVipSubscribed] = useState(false);
     const [vipSubmitting, setVipSubmitting] = useState(false);
     const [showWelcomeModal, setShowWelcomeModal] = useState(false);
-    const { addToast, visitorUser } = useApp();
+    const { addToast, visitorUser, userLocation } = useApp();
 
     // Dynamic stats from server stats endpoint
     const [stats, setStats] = useState({
         totalProperties: 1499,
         activeListings: 1499,
-        totalStates: 1,
+        totalStates: 36,
         totalBanks: 13
     });
 
@@ -79,7 +79,7 @@ export default function Home() {
                 setStats({
                     totalProperties: statsRes.data.totalProperties || 1499,
                     activeListings: statsRes.data.activeListings || 1499,
-                    totalStates: statsRes.data.totalStates || 1,
+                    totalStates: statsRes.data.totalStates || 36,
                     totalBanks: statsRes.data.totalBanks || 13
                 });
             }
@@ -134,7 +134,7 @@ export default function Home() {
         return () => window.removeEventListener("bw:open-welcome-modal", handleCustomOpen);
     }, [searchParams, setSearchParams]);
 
-    // Filter featured properties based on selected tab
+    // Filter featured properties based on selected tab & prioritize user's detected location
     const featuredProperties = useMemo(() => {
         let list = properties;
         if (featuredTab !== "all") {
@@ -144,8 +144,19 @@ export default function Home() {
                     p.propertySubType?.toLowerCase() === featuredTab.toLowerCase()
             );
         }
+        if (userLocation?.city || userLocation?.state) {
+            const targetCity = (userLocation.city || "").toLowerCase();
+            const targetState = (userLocation.state || "").toLowerCase();
+            list = [...list].sort((a, b) => {
+                const aCity = (a.cityName || a.city || "").toLowerCase() === targetCity ? 2 : 0;
+                const bCity = (b.cityName || b.city || "").toLowerCase() === targetCity ? 2 : 0;
+                const aState = (a.stateName || a.state || "").toLowerCase() === targetState ? 1 : 0;
+                const bState = (b.stateName || b.state || "").toLowerCase() === targetState ? 1 : 0;
+                return bCity + bState - (aCity + aState);
+            });
+        }
         return list.slice(0, 6);
-    }, [properties, featuredTab]);
+    }, [properties, featuredTab, userLocation]);
 
     const handleVipSubmit = async (e) => {
         e.preventDefault();
@@ -190,6 +201,8 @@ export default function Home() {
             <Hero
                 stats={stats}
                 freshCount={freshProperties.length}
+                properties={properties}
+                freshProperties={freshProperties}
                 onOpenWelcomeModal={() => setShowWelcomeModal(true)}
             />
 

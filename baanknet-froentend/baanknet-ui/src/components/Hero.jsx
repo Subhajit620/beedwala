@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
     Search,
     MapPin,
+    Navigation,
     Building2,
     Landmark,
     ShieldCheck,
@@ -12,6 +13,8 @@ import {
     DollarSign
 } from "lucide-react";
 import CoverflowCarousel from "./CoverflowCarousel";
+import { formatINR, getCleanPropertyTitle } from "../utils/formatters";
+import { useApp } from "../context/AppContext";
 import {
     DirectPropertyEmblem,
     VerifiedSealIcon,
@@ -19,12 +22,72 @@ import {
 } from "./BrandIcons";
 
 
-export default function Hero({ stats = {}, freshCount = 0, onOpenWelcomeModal }) {
+export default function Hero({ stats = {}, freshCount = 0, properties = [], freshProperties = [], onOpenWelcomeModal }) {
     const navigate = useNavigate();
+    const { userLocation, locationStatus, requestUserLocation } = useApp();
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedLocation, setSelectedLocation] = useState("");
     const [selectedBank, setSelectedBank] = useState("");
     const [activeTab, setActiveTab] = useState("all");
+
+    // Automatically pre-fill City in Hero search when user's GPS or manual location is detected
+    const [lastSyncedCity, setLastSyncedCity] = useState("");
+    if (userLocation?.city && userLocation.city !== lastSyncedCity) {
+        setLastSyncedCity(userLocation.city);
+        if (!selectedLocation) {
+            setSelectedLocation(userLocation.city);
+        }
+    }
+
+    const carouselItems = useMemo(() => {
+        const isRealPhoto = (url) => typeof url === "string" && url.trim() !== "" && !url.includes("unsplash.com");
+        const realItems = [];
+
+        for (const fp of freshProperties) {
+            const photo = Array.isArray(fp?.photos) ? fp.photos.find(isRealPhoto) : null;
+            if (!photo) continue;
+            realItems.push({
+                id: `fp-${fp._id}`,
+                title: fp.title || "Verified Direct Property",
+                bank: "Bidwallah Direct",
+                price: formatINR(fp.price),
+                discount: "Direct Sale • 0% Brokerage",
+                type: fp.propertyType || "Residential",
+                possession: "Ready Possession",
+                location: [fp.address, fp.city, fp.state].filter(Boolean).join(", ") || "Kolkata, WB",
+                area: fp.area ? `${fp.area}` : "Verified Plot",
+                image: photo,
+                href: "/fresh-properties",
+                query: fp.city || fp.title || "Kolkata"
+            });
+            if (realItems.length >= 6) break;
+        }
+
+        if (realItems.length < 6) {
+            for (const p of properties) {
+                const photo = [p?.displayImage, ...(Array.isArray(p?.photos) ? p.photos : [])].find(isRealPhoto);
+                if (!photo) continue;
+                const propId = p.sourcePropertyId || p.propertyUniqueId || p._id;
+                realItems.push({
+                    id: `auc-${propId}`,
+                    title: getCleanPropertyTitle(p),
+                    bank: p.bankName || "Authorized Bank",
+                    price: formatINR(p.propertyPrice),
+                    discount: "25%–35% Below Market",
+                    type: p.propertySubType || p.propertyType || "Auction Asset",
+                    possession: p.propertyPossessionType ? `${p.propertyPossessionType} Possession` : "SARFAESI Notice",
+                    location: [p.locality, p.cityName, p.stateName].filter(Boolean).join(", ") || "Kolkata, WB",
+                    area: p.area ? `${p.area} ${p.unitOfMeasurement || "sq.ft"}` : "Per Gazette",
+                    image: photo,
+                    href: `/properties/${propId}`,
+                    query: p.cityName || p.bankName || "Kolkata"
+                });
+                if (realItems.length >= 6) break;
+            }
+        }
+
+        return realItems.slice(0, 6);
+    }, [freshProperties, properties]);
 
     // 1. Rotating Dynamic Headline Keyword
     const rotatingWords = [
@@ -137,16 +200,16 @@ export default function Hero({ stats = {}, freshCount = 0, onOpenWelcomeModal })
                 <div className="absolute bottom-[-10%] left-[-5%] w-[400px] h-[350px] bg-amber-600/10 blur-[90px] rounded-full"></div>
             </div>
 
-            <div className="relative mx-auto w-full max-w-[1440px] xl:max-w-[1560px] 2xl:max-w-[1680px] px-4 sm:px-6 lg:px-8 xl:px-12 2xl:px-16">
+            <div className="relative mx-auto w-full max-w-[1440px] xl:max-w-[1560px] 2xl:max-w-[1680px] px-3 xs:px-4 sm:px-6 lg:px-8 xl:px-12 2xl:px-16">
                 {/* Main Split Hero Grid: Content + Animated Image Showcase */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 xl:gap-12 2xl:gap-16 items-center">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 lg:gap-8 xl:gap-12 2xl:gap-16 items-center">
                     {/* Left Column: Headlines, Dynamic Rotating Words & Search Console */}
-                    <div className="lg:col-span-7 xl:col-span-6 2xl:col-span-6 space-y-6 lg:pr-2 xl:pr-4">
+                    <div className="lg:col-span-7 xl:col-span-6 2xl:col-span-6 space-y-5 sm:space-y-6 lg:pr-2 xl:pr-4 min-w-0">
                         {/* Top Trust Live Ticker with Pulse */}
-                        <div className="inline-flex items-center gap-2 rounded-full border border-amber-300/90 bg-white/95 px-4 py-1.5 text-xs font-bold text-amber-950 shadow-xs backdrop-blur-md">
-                            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-amber-300/90 bg-white/95 px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs font-bold text-amber-950 shadow-xs backdrop-blur-md">
+                            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
                             <VerifiedSealIcon size={14} className="text-amber-600 shrink-0" />
-                            <span key={tickerIndex} className="animate-ticker-fade line-clamp-1">
+                            <span key={tickerIndex} className="animate-ticker-fade line-clamp-1 min-w-0">
                                 {liveAnnouncements[tickerIndex]}
                             </span>
                         </div>
@@ -277,21 +340,32 @@ export default function Hero({ stats = {}, freshCount = 0, onOpenWelcomeModal })
                                         </div>
                                     </div>
 
-                                    {/* City */}
+                                    {/* City / State with 1-Click GPS Button */}
                                     <div className="sm:col-span-6 md:col-span-2 flex items-center rounded-2xl bg-slate-50 border border-slate-200/90 px-3 py-2.5 focus-within:border-amber-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/15 transition">
                                         <MapPin size={17} className="text-rose-500 mr-1.5 shrink-0" />
                                         <div className="flex-1 min-w-0">
                                             <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                                                City
+                                                City / State
                                             </label>
                                             <input
                                                 type="text"
                                                 value={selectedLocation}
                                                 onChange={(e) => setSelectedLocation(e.target.value)}
-                                                placeholder="Kolkata..."
+                                                placeholder="All India / City..."
                                                 className="w-full bg-transparent text-xs font-semibold text-slate-900 placeholder-slate-400 outline-none truncate"
                                             />
                                         </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => requestUserLocation(false)}
+                                            title="Auto-detect my GPS location"
+                                            className="ml-1 rounded-lg p-1 text-amber-600 hover:bg-amber-100 transition cursor-pointer shrink-0"
+                                        >
+                                            <Navigation
+                                                size={13}
+                                                className={locationStatus === "detecting" ? "animate-spin" : ""}
+                                            />
+                                        </button>
                                     </div>
 
                                     {/* Submit Search Button */}
@@ -345,8 +419,8 @@ export default function Hero({ stats = {}, freshCount = 0, onOpenWelcomeModal })
                     </div>
 
                     {/* Right Column: 3D Coverflow Carousel Showcase */}
-                    <div className="lg:col-span-5 xl:col-span-6 2xl:col-span-6 relative w-full flex items-center justify-center py-2 overflow-visible">
-                        <CoverflowCarousel />
+                    <div className="lg:col-span-5 xl:col-span-6 2xl:col-span-6 relative w-full min-w-0 flex items-center justify-center py-1 sm:py-2 overflow-visible">
+                        <CoverflowCarousel items={carouselItems} />
                     </div>
                 </div>
 
@@ -390,10 +464,10 @@ export default function Hero({ stats = {}, freshCount = 0, onOpenWelcomeModal })
                         </div>
                         <div className="min-w-0">
                             <div className="text-lg xs:text-xl sm:text-3xl font-black text-slate-950 leading-tight truncate">
-                                {stats.totalStates ?? "1"}
+                                {stats.totalStates ?? "36"}
                             </div>
                             <div className="text-[10px] sm:text-[11px] font-bold text-slate-400 mt-0.5 uppercase tracking-wider truncate">
-                                States Covered
+                                States &amp; UTs Covered
                             </div>
                         </div>
                     </div>

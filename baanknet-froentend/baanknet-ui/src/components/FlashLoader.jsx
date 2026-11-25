@@ -37,8 +37,13 @@ export default function FlashLoader({ onComplete }) {
     useEffect(() => { soundEnabledRef.current = soundEnabled; }, [soundEnabled]);
     useEffect(() => { onCompleteRef.current = onComplete; }, [onComplete]);
 
-    // Audio Context Getter
+    // Audio Context Getter — only instantiate or resume after a user gesture
     const getAudioContext = useCallback(() => {
+        const hasGesture = Boolean(
+            typeof navigator !== "undefined" && navigator.userActivation?.hasBeenActive
+        );
+        if (!hasGesture) return null;
+
         if (!audioCtxRef.current) {
             const AudioContext = window.AudioContext || window.webkitAudioContext;
             if (AudioContext) {
@@ -46,9 +51,11 @@ export default function FlashLoader({ onComplete }) {
             }
         }
         if (audioCtxRef.current && audioCtxRef.current.state === "suspended") {
-            audioCtxRef.current.resume();
+            audioCtxRef.current.resume().catch(() => {});
         }
-        return audioCtxRef.current;
+        return audioCtxRef.current && audioCtxRef.current.state === "running"
+            ? audioCtxRef.current
+            : null;
     }, []);
 
     // 1. Subtle aerodynamic whoosh before strike (0.78s)

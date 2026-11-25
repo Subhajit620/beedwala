@@ -1,5 +1,4 @@
 const https = require("https");
-const { chromium } = require("playwright");
 const config = require("./config");
 const { retryWithBackoff } = require("./utils/retry");
 const logger = require("./utils/logger");
@@ -19,6 +18,7 @@ let playwrightBrowser = null;
  */
 async function getPlaywrightRequestContext() {
     if (!playwrightContext) {
+        const { chromium } = require("playwright");
         playwrightBrowser = await chromium.launch({ headless: true });
         playwrightContext = await playwrightBrowser.newContext({
             ignoreHTTPSErrors: true,
@@ -134,12 +134,18 @@ async function fetchProperties({
     postedSince = "",
     sortType = "mostrecent"
 } = {}) {
+    const searchPayload = {
+        propTypeOfActionId: propTypeOfActionId || []
+    };
+    if (stateId !== undefined && stateId !== null && stateId !== "") {
+        searchPayload.stateId = Number(stateId);
+    }
+    if (cityId !== undefined && cityId !== null && cityId !== "") {
+        searchPayload.cityId = Number(cityId);
+    }
+
     const payload = {
-        search: {
-            stateId,
-            cityId,
-            propTypeOfActionId: propTypeOfActionId || []
-        },
+        search: searchPayload,
         range: {},
         sort: {
             type: sortType,

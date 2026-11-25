@@ -36,7 +36,7 @@ export default function CompareModal() {
                         {/* Property Thumbnails */}
                         <div className="hidden xs:flex items-center gap-1.5 pl-1 sm:pl-2 shrink-0">
                             {comparedProperties.map((p) => {
-                                const id = p.sourcePropertyId || p._id;
+                                const id = p.sourcePropertyId || p.propertyUniqueId || p._id;
                                 const photo = p.displayImage || (p.photos && p.photos.length > 0 ? p.photos[0] : null);
                                 return (
                                     <div

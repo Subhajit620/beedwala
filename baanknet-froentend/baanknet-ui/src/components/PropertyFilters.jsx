@@ -9,6 +9,7 @@ import {
     X
 } from "lucide-react";
 import { formatINR } from "../utils/formatters";
+import { ALL_INDIAN_STATES, getCitiesForState } from "../utils/indiaLocations";
 
 export default function PropertyFilters({
     filters = {},
@@ -21,7 +22,14 @@ export default function PropertyFilters({
     totalCount = 0
 }) {
     const [showAdvanced, setShowAdvanced] = useState(
-        Boolean(filters.bank || filters.locality || filters.possession || filters.propertySubType)
+        Boolean(
+            filters.state ||
+                filters.city ||
+                filters.bank ||
+                filters.locality ||
+                filters.possession ||
+                filters.propertySubType
+        )
     );
 
     const handleFieldChange = (field, value) => {
@@ -82,6 +90,8 @@ export default function PropertyFilters({
     ].filter(Boolean).length;
 
     const advancedFilterCount = [
+        filters.state,
+        filters.city,
         filters.bank,
         filters.locality,
         filters.possession,
@@ -92,6 +102,24 @@ export default function PropertyFilters({
 
     const facetSubTypes = facets?.propertySubTypes || [];
     const facetBanks = facets?.banks || [];
+    const facetStates = facets?.states?.length
+        ? facets.states
+        : ALL_INDIAN_STATES.map((name) => ({ name, count: 0 }));
+
+    const stateCitiesList = getCitiesForState(filters.state);
+    const facetCities = (() => {
+        const rawCities = facets?.cities || [];
+        if (filters.state) {
+            const countMap = new Map(rawCities.map((c) => [c.name.toLowerCase(), c.count]));
+            return stateCitiesList.map((name) => ({
+                name,
+                count: countMap.get(name.toLowerCase()) || 0
+            }));
+        }
+        if (rawCities.length > 0) return rawCities;
+        return stateCitiesList.map((name) => ({ name, count: 0 }));
+    })();
+
     const facetLocalities = facets?.localities || [];
     const facetPossession = facets?.possessionTypes || [];
 
@@ -229,9 +257,62 @@ export default function PropertyFilters({
                 })}
             </div>
 
-            {/* Collapsible Advanced Filters Drawer (Bank, Locality, Category, Custom Price) */}
+            {/* Collapsible Advanced Filters Drawer (State, City, Bank, Locality, Category, Possession) */}
             {showAdvanced && (
-                <div className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 animate-fade-in">
+                <div className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 animate-fade-in">
+                    {/* State */}
+                    <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                            State / UT (All 36 States &amp; UTs)
+                        </label>
+                        <div className="relative">
+                            <select
+                                value={filters.state || ""}
+                                onChange={(e) => {
+                                    const newState = e.target.value;
+                                    if (onChange) {
+                                        onChange({
+                                            ...filters,
+                                            state: newState,
+                                            city: ""
+                                        });
+                                    }
+                                }}
+                                className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-8 text-xs font-semibold text-slate-800 outline-none focus:border-amber-500 focus:bg-white cursor-pointer"
+                            >
+                                <option value="">All States &amp; UTs</option>
+                                {facetStates.map((s) => (
+                                    <option key={s.name} value={s.name}>
+                                        {s.count > 0 ? `${s.name} (${s.count})` : s.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        </div>
+                    </div>
+
+                    {/* City */}
+                    <div>
+                        <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                            City {filters.state ? `in ${filters.state}` : "(All Major Cities)"}
+                        </label>
+                        <div className="relative">
+                            <select
+                                value={filters.city || ""}
+                                onChange={(e) => handleFieldChange("city", e.target.value)}
+                                className="w-full appearance-none rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 pr-8 text-xs font-semibold text-slate-800 outline-none focus:border-amber-500 focus:bg-white cursor-pointer"
+                            >
+                                <option value="">All Cities</option>
+                                {facetCities.map((c) => (
+                                    <option key={c.name} value={c.name}>
+                                        {c.count > 0 ? `${c.name} (${c.count})` : c.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronDown size={14} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                        </div>
+                    </div>
+
                     {/* Bank Institution */}
                     <div>
                         <label className="block text-[11px] font-bold text-slate-600 mb-1">
@@ -360,6 +441,24 @@ export default function PropertyFilters({
                         <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 text-amber-900 px-2.5 py-1 text-xs font-bold border border-amber-200">
                             <span>"{filters.search}"</span>
                             <button onClick={() => handleFieldChange("search", "")} className="hover:text-rose-600 cursor-pointer">
+                                <X size={12} />
+                            </button>
+                        </span>
+                    )}
+
+                    {filters.state && (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 text-amber-900 px-2.5 py-1 text-xs font-bold border border-amber-200">
+                            <span>State: {filters.state}</span>
+                            <button onClick={() => handleFieldChange("state", "")} className="hover:text-rose-600 cursor-pointer">
+                                <X size={12} />
+                            </button>
+                        </span>
+                    )}
+
+                    {filters.city && (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 text-amber-900 px-2.5 py-1 text-xs font-bold border border-amber-200">
+                            <span>City: {filters.city}</span>
+                            <button onClick={() => handleFieldChange("city", "")} className="hover:text-rose-600 cursor-pointer">
                                 <X size={12} />
                             </button>
                         </span>

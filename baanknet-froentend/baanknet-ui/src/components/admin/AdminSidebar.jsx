@@ -47,6 +47,11 @@ export default function AdminSidebar({
                     icon: LayoutDashboard
                 },
                 {
+                    name: "Rental Marketplace",
+                    path: "/admin/marketplace",
+                    icon: Building2
+                },
+                {
                     name: "Buyer Inquiries",
                     path: "/admin/inquiries",
                     icon: Mail,

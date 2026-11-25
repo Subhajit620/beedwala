@@ -6,22 +6,20 @@ import {
     Eye,
     EyeOff,
     ArrowRight,
-    AlertCircle,
-    CheckCircle2,
-    KeyRound
+    AlertCircle
 } from "lucide-react";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import logoImg from "../../assets/logo.jpg";
 
 export default function AdminLogin() {
-    const { login, quickDemoLogin, isAuthenticated } = useAdminAuth();
+    const { login, isAuthenticated } = useAdminAuth();
     const navigate = useNavigate();
     const location = useLocation();
 
     const from = location.state?.from?.pathname || "/admin";
 
-    const [email, setEmail] = useState("admin@bidwallah.com");
-    const [password, setPassword] = useState("admin123");
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
@@ -40,26 +38,7 @@ export default function AdminLogin() {
             await login(email, password);
             navigate(from, { replace: true });
         } catch (err) {
-            setError(err.message || "Invalid credentials. Use the Quick Sign In button below.");
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const handleInstantLogin = async () => {
-        setError("");
-        setLoading(true);
-        try {
-            await quickDemoLogin();
-            navigate(from, { replace: true });
-        } catch {
-            // Fallback to standard login with defaults
-            try {
-                await login("admin@bidwallah.com", "admin123");
-                navigate(from, { replace: true });
-            } catch (err) {
-                setError(err.message || "Sign in failed.");
-            }
+            setError(err.message || "Invalid administrator email or password.");
         } finally {
             setLoading(false);
         }
@@ -92,28 +71,8 @@ export default function AdminLogin() {
                         </div>
                     )}
 
-                    {/* Quick Sign In */}
-                    <button
-                        type="button"
-                        onClick={handleInstantLogin}
-                        disabled={loading}
-                        className="w-full flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 py-3 px-4 text-xs font-semibold text-white shadow-xs transition cursor-pointer disabled:opacity-50"
-                    >
-                        <KeyRound size={15} />
-                        <span>{loading ? "Signing in..." : "Quick Admin Sign In"}</span>
-                        <ArrowRight size={14} />
-                    </button>
-
-                    <div className="relative flex py-1 items-center">
-                        <div className="flex-grow border-t border-gray-200"></div>
-                        <span className="flex-shrink mx-3 text-[11px] font-medium text-gray-400">
-                            Or sign in with email
-                        </span>
-                        <div className="flex-grow border-t border-gray-200"></div>
-                    </div>
-
                     {/* Credentials Form */}
-                    <form onSubmit={handleSubmit} className="space-y-4">
+                    <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
                         <div>
                             <label className="block text-xs font-semibold text-gray-700 mb-1.5">
                                 Email Address
@@ -122,10 +81,12 @@ export default function AdminLogin() {
                                 <Mail size={15} className="text-gray-400 mr-2.5 shrink-0" />
                                 <input
                                     type="email"
+                                    name="bw_admin_user_input"
+                                    autoComplete="off"
                                     required
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
-                                    placeholder="admin@bidwallah.com"
+                                    placeholder="Enter administrator email"
                                     className="w-full bg-transparent text-xs font-medium text-gray-900 placeholder-gray-400 outline-none"
                                 />
                             </div>
@@ -139,10 +100,12 @@ export default function AdminLogin() {
                                 <Lock size={15} className="text-gray-400 mr-2.5 shrink-0" />
                                 <input
                                     type={showPassword ? "text" : "password"}
+                                    name="bw_admin_secret_input"
+                                    autoComplete="new-password"
                                     required
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
-                                    placeholder="••••••••"
+                                    placeholder="Enter password"
                                     className="w-full bg-transparent text-xs font-medium text-gray-900 placeholder-gray-400 outline-none"
                                 />
                                 <button
@@ -158,19 +121,12 @@ export default function AdminLogin() {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="w-full rounded-lg border border-gray-300 bg-gray-100 hover:bg-gray-200 text-gray-800 py-2.5 px-4 text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+                            className="w-full flex items-center justify-center gap-2 rounded-xl bg-red-600 hover:bg-red-700 text-white py-3 px-4 text-xs font-semibold shadow-xs transition cursor-pointer disabled:opacity-50"
                         >
-                            {loading ? "Authenticating..." : "Sign In with Credentials"}
+                            <span>{loading ? "Authenticating..." : "Sign In"}</span>
+                            <ArrowRight size={14} />
                         </button>
                     </form>
-
-                    {/* Pre-filled Account Notice */}
-                    <div className="text-center pt-1">
-                        <span className="inline-flex items-center gap-1.5 text-[11px] text-red-700 font-medium bg-red-50 border border-red-200/80 px-3 py-1 rounded-full">
-                            <CheckCircle2 size={12} className="text-red-600" />
-                            <span>Default workspace credentials pre-filled</span>
-                        </span>
-                    </div>
                 </div>
 
                 {/* Back to Public Site */}

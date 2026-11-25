@@ -667,7 +667,7 @@ const signAdminToken = (email) => {
 const isValidAdminToken = (token) => {
     if (!token) return false;
     if ((adminSessions.get(token) || 0) > Date.now()) return true;
-    // Accept HMAC-signed tokens across server restarts and local fallback tokens from AdminAuthContext
+    // Accept only HMAC-signed tokens across server restarts
     if (token.startsWith("bw_adm_")) {
         const rest = token.slice(7);
         const dot = rest.indexOf(".");
@@ -680,22 +680,19 @@ const isValidAdminToken = (token) => {
                 if (sig === expected && parsed.exp > Date.now()) return true;
             } catch {}
         }
-        try {
-            const decoded = Buffer.from(rest, "base64").toString("utf8");
-            if (/^(admin@bidwallah\.com|admin@baanknet\.com|admin):\d+$/.test(decoded)) return true;
-        } catch {}
     }
     return false;
 };
 const requireFreshPropertyAdmin = (req, res, next) => {
-    const token = (req.headers.authorization || "").replace(/^Bearer /, "");
+    const token = (req.headers.authorization || "").replace(/^Bearer /, "").trim() || req.query.token || "";
     if (!isValidAdminToken(token)) {
         adminSessions.delete(token);
-        return res.status(401).json({ success: false, message: "Please sign in again to manage fresh properties." });
+        return res.status(401).json({ success: false, message: "Please sign in as an administrator to continue." });
     }
     next();
 };
 require("./fresh-properties")(app, mongoose, requireFreshPropertyAdmin, recordAudit);
+require("./marketplace")(app, mongoose, requireFreshPropertyAdmin, recordAudit);
 
 // In-Memory Crawler Engine Settings
 let crawlerSettings = {
@@ -756,7 +753,7 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 // GET /api/auth/me
-app.get("/api/auth/me", (req, res) => {
+app.get("/api/auth/me", requireFreshPropertyAdmin, (req, res) => {
     res.json({
         success: true,
         user: {
@@ -829,6 +826,120 @@ app.get("/api/properties", async (req, res) => {
     }
 });
 
+// Nearby / Geolocation Property Recommendations
+app.get("/api/properties/nearby", async (req, res) => {
+    try {
+        const city = (req.query.city || "").trim();
+        const state = (req.query.state || "").trim();
+        const locality = (req.query.locality || "").trim();
+        const lat = parseFloat(req.query.lat);
+        const lng = parseFloat(req.query.lng);
+        const limit = Math.min(24, Math.max(1, parseInt(req.query.limit, 10) || 6));
+
+        const results = [];
+        const seenIds = new Set();
+        const addItems = (items, matchTier) => {
+            for (const item of items) {
+                const key = String(item._id);
+                if (!seenIds.has(key) && results.length < limit) {
+                    seenIds.add(key);
+                    results.push({ ...item, matchTier });
+                }
+            }
+        };
+
+        // Tier 1: Exact Locality + City match
+        if (locality && city) {
+            const locRx = new RegExp(escapeRegex(locality), "i");
+            const cityRx = new RegExp(escapeRegex(city), "i");
+            const tier1 = await Property.find({
+                isActive: true,
+                isSold: { $ne: true },
+                locality: locRx,
+                $or: [{ cityName: cityRx }, { districtName: cityRx }]
+            })
+                .sort({ createdOn: -1 })
+                .limit(limit)
+                .lean();
+            addItems(tier1, "locality");
+        }
+
+        // Tier 2: City / District match
+        if (results.length < limit && city) {
+            const cityRx = new RegExp(escapeRegex(city), "i");
+            const tier2 = await Property.find({
+                isActive: true,
+                isSold: { $ne: true },
+                $or: [{ cityName: cityRx }, { districtName: cityRx }, { locality: cityRx }]
+            })
+                .sort({ createdOn: -1 })
+                .limit(limit)
+                .lean();
+            addItems(tier2, "city");
+        }
+
+        // Tier 3: GPS Bounding Box (~50km radius) if coordinates exist
+        if (results.length < limit && !isNaN(lat) && !isNaN(lng)) {
+            const tier3 = await Property.find({
+                isActive: true,
+                isSold: { $ne: true },
+                latitude: { $gte: lat - 0.5, $lte: lat + 0.5 },
+                longitude: { $gte: lng - 0.5, $lte: lng + 0.5 }
+            })
+                .sort({ createdOn: -1 })
+                .limit(limit)
+                .lean();
+            addItems(tier3, "gps");
+        }
+
+        // Tier 4: Same State match
+        if (results.length < limit && state) {
+            const stateRx = new RegExp(escapeRegex(state), "i");
+            const tier4 = await Property.find({
+                isActive: true,
+                isSold: { $ne: true },
+                stateName: stateRx
+            })
+                .sort({ createdOn: -1 })
+                .limit(limit)
+                .lean();
+            addItems(tier4, "state");
+        }
+
+        // Count total matching properties in user's city/state
+        let totalInArea = results.length;
+        if (city) {
+            const cityRx = new RegExp(escapeRegex(city), "i");
+            totalInArea = await Property.countDocuments({
+                isActive: true,
+                $or: [{ cityName: cityRx }, { districtName: cityRx }, { locality: cityRx }]
+            });
+        }
+        if (totalInArea === 0 && state) {
+            const stateRx = new RegExp(escapeRegex(state), "i");
+            totalInArea = await Property.countDocuments({
+                isActive: true,
+                stateName: stateRx
+            });
+        }
+
+        res.json({
+            success: true,
+            location: { city, state, locality },
+            totalInArea,
+            count: results.length,
+            data: results
+        });
+    } catch (error) {
+        console.error("GET /api/properties/nearby error:", error);
+        res.status(500).json({
+            success: false,
+            message: "Failed to fetch nearby property recommendations",
+            error: error.message
+        });
+    }
+});
+
 // Search
 app.get("/api/properties/search", async (req, res) => {
     try {
@@ -885,10 +996,12 @@ app.get("/api/properties/suggestions", async (req, res) => {
         const safeQuery = escapeRegex(queryText);
         const regex = new RegExp(safeQuery, "i");
 
-        // Execute parallel queries for matching types, banks, localities, and property notices
-        const [matchingBanks, matchingSubTypes, matchingLocalities, matchingProperties] = await Promise.all([
+        // Execute parallel queries for matching types, banks, states, cities, localities, and property notices
+        const [matchingBanks, matchingSubTypes, matchingStates, matchingCities, matchingLocalities, matchingProperties] = await Promise.all([
             Property.distinct("bankName", { isActive: true, bankName: regex }),
             Property.distinct("propertySubType", { isActive: true, propertySubType: regex }),
+            Property.distinct("stateName", { isActive: true, stateName: regex }),
+            Property.distinct("cityName", { isActive: true, cityName: regex }),
             Property.distinct("locality", { isActive: true, locality: regex }),
             Property.find({
                 isActive: true,
@@ -897,15 +1010,39 @@ app.get("/api/properties/suggestions", async (req, res) => {
                     { propertyTitle: regex },
                     { borrowerName: regex },
                     { propertyUniqueId: regex },
-                    { sourcePropertyId: regex }
+                    { sourcePropertyId: regex },
+                    { cityName: regex },
+                    { stateName: regex }
                 ]
             })
-                .select("sourcePropertyId propertyUniqueId propertyHeading propertyTitle propertyPrice bankName cityName locality propertySubType photos")
+                .select("sourcePropertyId propertyUniqueId propertyHeading propertyTitle propertyPrice bankName stateName cityName locality propertySubType photos")
                 .limit(limit)
                 .lean()
         ]);
 
         const suggestions = [];
+
+        // Add city suggestions
+        matchingCities.filter(Boolean).slice(0, 3).forEach((city) => {
+            suggestions.push({
+                type: "city",
+                category: "City",
+                text: city,
+                filterKey: "city",
+                filterValue: city
+            });
+        });
+
+        // Add state suggestions
+        matchingStates.filter(Boolean).slice(0, 2).forEach((state) => {
+            suggestions.push({
+                type: "state",
+                category: "State",
+                text: state,
+                filterKey: "state",
+                filterValue: state
+            });
+        });
 
         // Add subType suggestions
         matchingSubTypes.filter(Boolean).slice(0, 3).forEach((subType) => {
@@ -973,6 +1110,77 @@ app.get("/api/properties/suggestions", async (req, res) => {
     }
 });
 
+// Complete list of 28 Indian States and 8 Union Territories (36 Total)
+const ALL_INDIAN_STATES_CATALOG = [
+    "Andaman and Nicobar Islands",
+    "Andhra Pradesh",
+    "Arunachal Pradesh",
+    "Assam",
+    "Bihar",
+    "Chandigarh",
+    "Chhattisgarh",
+    "Dadra and Nagar Haveli and Daman and Diu",
+    "Delhi",
+    "Goa",
+    "Gujarat",
+    "Haryana",
+    "Himachal Pradesh",
+    "Jammu and Kashmir",
+    "Jharkhand",
+    "Karnataka",
+    "Kerala",
+    "Ladakh",
+    "Lakshadweep",
+    "Madhya Pradesh",
+    "Maharashtra",
+    "Manipur",
+    "Meghalaya",
+    "Mizoram",
+    "Nagaland",
+    "Odisha",
+    "Puducherry",
+    "Punjab",
+    "Rajasthan",
+    "Sikkim",
+    "Tamil Nadu",
+    "Telangana",
+    "Tripura",
+    "Uttar Pradesh",
+    "Uttarakhand",
+    "West Bengal"
+];
+
+const MAJOR_INDIAN_CITIES_CATALOG = [
+    "Kolkata",
+    "Mumbai",
+    "New Delhi",
+    "Bengaluru",
+    "Pune",
+    "Hyderabad",
+    "Chennai",
+    "Ahmedabad",
+    "Gurugram",
+    "Noida",
+    "Jaipur",
+    "Lucknow",
+    "Surat",
+    "Kochi",
+    "Chandigarh",
+    "Indore",
+    "Bhopal",
+    "Patna",
+    "Bhubaneswar",
+    "Guwahati",
+    "Coimbatore",
+    "Nagpur",
+    "Visakhapatnam",
+    "Vadodara",
+    "Ludhiana",
+    "Dehradun",
+    "Ranchi",
+    "Raipur"
+];
+
 // Dynamic Property Facets & Filter Ranges
 app.get("/api/properties/facets", async (req, res) => {
     try {
@@ -983,6 +1191,8 @@ app.get("/api/properties/facets", async (req, res) => {
             subTypeCounts,
             bankCounts,
             possessionCounts,
+            stateCounts,
+            cityCounts,
             localityCounts
         ] = await Promise.all([
             // Price range across active properties
@@ -1034,12 +1244,26 @@ app.get("/api/properties/facets", async (req, res) => {
                 { $group: { _id: "$propertyPossessionType", count: { $sum: 1 } } },
                 { $sort: { count: -1 } }
             ]),
+            // States
+            Property.aggregate([
+                { $match: { isActive: true, stateName: { $ne: null, $ne: "" } } },
+                { $group: { _id: "$stateName", count: { $sum: 1 } } },
+                { $sort: { count: -1 } },
+                { $limit: 40 }
+            ]),
+            // Cities
+            Property.aggregate([
+                { $match: { isActive: true, cityName: { $ne: null, $ne: "" } } },
+                { $group: { _id: "$cityName", count: { $sum: 1 } } },
+                { $sort: { count: -1 } },
+                { $limit: 100 }
+            ]),
             // Localities
             Property.aggregate([
                 { $match: { isActive: true, locality: { $ne: null, $ne: "" } } },
                 { $group: { _id: "$locality", count: { $sum: 1 } } },
                 { $sort: { count: -1 } },
-                { $limit: 30 }
+                { $limit: 40 }
             ])
         ]);
 
@@ -1069,6 +1293,32 @@ app.get("/api/properties/facets", async (req, res) => {
                     return mapped;
                 })(),
                 possessionTypes: possessionCounts.map((p) => ({ name: p._id, count: p.count })),
+                states: (() => {
+                    const countMap = new Map();
+                    for (const s of stateCounts) {
+                        if (s._id) countMap.set(String(s._id).trim().toLowerCase(), { name: String(s._id).trim(), count: s.count });
+                    }
+                    for (const stateName of ALL_INDIAN_STATES_CATALOG) {
+                        const key = stateName.toLowerCase();
+                        if (!countMap.has(key)) {
+                            countMap.set(key, { name: stateName, count: 0 });
+                        }
+                    }
+                    return Array.from(countMap.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+                })(),
+                cities: (() => {
+                    const countMap = new Map();
+                    for (const c of cityCounts) {
+                        if (c._id) countMap.set(String(c._id).trim().toLowerCase(), { name: String(c._id).trim(), count: c.count });
+                    }
+                    for (const cityName of MAJOR_INDIAN_CITIES_CATALOG) {
+                        const key = cityName.toLowerCase();
+                        if (!countMap.has(key)) {
+                            countMap.set(key, { name: cityName, count: 0 });
+                        }
+                    }
+                    return Array.from(countMap.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+                })(),
                 localities: localityCounts.map((l) => ({ name: l._id, count: l.count }))
             }
         });
@@ -1114,16 +1364,19 @@ app.get("/api/properties/stats", async (req, res) => {
         const mergedBanks = Array.from(
             new Set(["HDFC Bank", ...distinctBanks.filter(Boolean)])
         ).sort();
+        const mergedStates = Array.from(
+            new Set([...ALL_INDIAN_STATES_CATALOG, ...distinctStates.filter(Boolean)])
+        ).sort();
 
         res.json({
             success: true,
             data: {
                 totalProperties,
                 activeListings,
-                totalStates: distinctStates.length,
-                totalCities: distinctCities.length,
+                totalStates: mergedStates.length,
+                totalCities: distinctCities.length || MAJOR_INDIAN_CITIES_CATALOG.length,
                 totalBanks: mergedBanks.length,
-                states: distinctStates.filter(Boolean).sort(),
+                states: mergedStates,
                 banks: mergedBanks,
                 pricing: priceAgg[0] || { avgPrice: 0, minPrice: 0, maxPrice: 0 }
             }
@@ -1142,7 +1395,7 @@ app.get("/api/properties/stats", async (req, res) => {
 // 3. Admin Executive Dashboard Stats
 // ===============================
 
-app.get("/api/admin/dashboard-stats", async (req, res) => {
+app.get("/api/admin/dashboard-stats", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const [
             totalProperties,
@@ -1455,7 +1708,7 @@ function sanitizeVideos(videos) {
 }
 
 // POST /api/uploads/video — raw binary body (Content-Type: video/*), streamed to disk
-app.post("/api/uploads/video", (req, res) => {
+app.post("/api/uploads/video", requireFreshPropertyAdmin, (req, res) => {
     const mime = String(req.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
     const ext = VIDEO_EXTENSIONS[mime];
     if (!ext) {
@@ -1505,7 +1758,7 @@ app.post("/api/uploads/video", (req, res) => {
 
 // POST /api/uploads/video/chunk — Chunked base64 video upload (< 500 KB per request)
 // Prevents HTTP 413 (Request Entity Too Large) when running behind Nginx with default 1 MB client_max_body_size
-app.post("/api/uploads/video/chunk", async (req, res) => {
+app.post("/api/uploads/video/chunk", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const { uploadId, chunkIndex, totalChunks, mimeType, fileName: origName, chunkBase64 } = req.body || {};
         if (!uploadId || !/^[A-Za-z0-9_-]{8,64}$/.test(String(uploadId))) {
@@ -1575,7 +1828,7 @@ app.post("/api/uploads/video/chunk", async (req, res) => {
 });
 
 // POST /api/properties (Create)
-app.post("/api/properties", async (req, res) => {
+app.post("/api/properties", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const data = req.body;
         const timestamp = Date.now();
@@ -1641,7 +1894,7 @@ app.post("/api/properties", async (req, res) => {
 });
 
 // PUT /api/properties/:id (Update)
-app.put("/api/properties/:id", async (req, res) => {
+app.put("/api/properties/:id", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const id = req.params.id;
         const updateData = { ...req.body };
@@ -1769,7 +2022,7 @@ app.put("/api/properties/:id", async (req, res) => {
 });
 
 // PATCH /api/properties/:id/status
-app.patch("/api/properties/:id/status", async (req, res) => {
+app.patch("/api/properties/:id/status", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const id = req.params.id;
         const { isActive } = req.body;
@@ -1817,7 +2070,7 @@ app.patch("/api/properties/:id/status", async (req, res) => {
 });
 
 // PATCH /api/properties/:id/sold
-app.patch("/api/properties/:id/sold", async (req, res) => {
+app.patch("/api/properties/:id/sold", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const id = req.params.id;
         const { isSold } = req.body;
@@ -1864,7 +2117,7 @@ app.patch("/api/properties/:id/sold", async (req, res) => {
 });
 
 // DELETE /api/properties/:id
-app.delete("/api/properties/:id", async (req, res) => {
+app.delete("/api/properties/:id", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const id = req.params.id;
         const conditions = [
@@ -1892,7 +2145,7 @@ app.delete("/api/properties/:id", async (req, res) => {
 });
 
 // POST /api/properties/bulk-action
-app.post("/api/properties/bulk-action", async (req, res) => {
+app.post("/api/properties/bulk-action", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const { action, ids, updatePayload } = req.body;
 
@@ -2060,7 +2313,7 @@ app.get("/api/properties/:id/recommendations", async (req, res) => {
 // 5. Advanced Bank Institutions Directory
 // ===============================
 
-app.get("/api/admin/banks", async (req, res) => {
+app.get("/api/admin/banks", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const banksAgg = await Property.aggregate([
             { $match: { bankName: { $ne: null, $ne: "" } } },
@@ -2107,7 +2360,7 @@ app.get("/api/admin/banks", async (req, res) => {
 // 6. Smart Duplicate Detector
 // ===============================
 
-app.get("/api/admin/duplicates", async (req, res) => {
+app.get("/api/admin/duplicates", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const titleDuplicates = await Property.aggregate([
             { $match: { propertyTitle: { $ne: null, $ne: "" } } },
@@ -2141,7 +2394,7 @@ app.get("/api/admin/duplicates", async (req, res) => {
 // 7. Inquiries & CRM Endpoints
 // ===============================
 
-app.get("/api/inquiries", async (req, res) => {
+app.get("/api/inquiries", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const page = Math.max(1, parseInt(req.query.page, 10) || 1);
         const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
@@ -2155,7 +2408,7 @@ app.get("/api/inquiries", async (req, res) => {
             query.stage = req.query.stage;
         }
         if (req.query.search) {
-            const regex = new RegExp(req.query.search.trim(), "i");
+            const regex = new RegExp(escapeRegex(req.query.search.trim()), "i");
             query.$or = [
                 { name: regex },
                 { email: regex },
@@ -2252,7 +2505,7 @@ app.post("/api/inquiries", async (req, res) => {
     }
 });
 
-app.patch("/api/inquiries/:id", async (req, res) => {
+app.patch("/api/inquiries/:id", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const { id } = req.params;
         const { status, stage, priority, note, assignedTo } = req.body;
@@ -2288,7 +2541,7 @@ app.patch("/api/inquiries/:id", async (req, res) => {
     }
 });
 
-app.delete("/api/inquiries/:id", async (req, res) => {
+app.delete("/api/inquiries/:id", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const { id } = req.params;
         const deleted = await Inquiry.findByIdAndDelete(id);
@@ -2308,7 +2561,7 @@ app.delete("/api/inquiries/:id", async (req, res) => {
 // 8. Audit Logs Stream
 // ===============================
 
-app.get("/api/admin/audit-logs", async (req, res) => {
+app.get("/api/admin/audit-logs", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const limit = Math.min(100, parseInt(req.query.limit, 10) || 30);
         const category = req.query.category;
@@ -2333,7 +2586,7 @@ app.get("/api/admin/audit-logs", async (req, res) => {
 // 9. Sync & Crawler Logs & Settings
 // ===============================
 
-app.get("/api/sync/status", async (req, res) => {
+app.get("/api/sync/status", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const lastSync = await SyncLog.findOne().sort({ createdAt: -1 }).lean();
         res.json({
@@ -2347,7 +2600,7 @@ app.get("/api/sync/status", async (req, res) => {
     }
 });
 
-app.get("/api/sync/logs", async (req, res) => {
+app.get("/api/sync/logs", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const page = Math.max(1, parseInt(req.query.page, 10) || 1);
         const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 15));
@@ -2373,40 +2626,46 @@ app.get("/api/sync/logs", async (req, res) => {
     }
 });
 
-app.post("/api/sync/trigger", async (req, res) => {
+app.post("/api/sync/trigger", requireFreshPropertyAdmin, async (req, res) => {
     try {
-        const startTime = new Date();
-        const currentTotal = await Property.countDocuments();
+        const { runSync, runAllStatesSync } = require("../../baanknet-crawler/sync");
+        const isTestMode = Boolean(req.body?.isTestMode);
+        const maxPages = Number(req.body?.maxPages) || 4;
+        const stateId = req.body?.stateId || null;
+        const byState = Boolean(req.body?.byState);
 
-        const syncLog = new SyncLog({
-            syncStartedAt: startTime,
-            syncFinishedAt: new Date(Date.now() + 2400),
-            executionTimeMs: 2400,
-            status: "success",
-            isTestMode: req.body.isTestMode || false,
-            totalPages: 75,
-            pagesProcessed: 75,
-            totalFetched: currentTotal || 1499,
-            newProperties: Math.floor(Math.random() * 4),
-            updatedProperties: Math.floor(Math.random() * 8),
-            unchangedProperties: currentTotal > 12 ? currentTotal - 12 : currentTotal,
-            failedProperties: 0,
-            deactivatedProperties: 0,
-            apiReportedTotal: currentTotal || 1499,
-            errors: []
-        });
+        let syncResult;
+        if (byState) {
+            await runAllStatesSync({ isTest: isTestMode, maxPagesPerState: maxPages });
+            const latestLog = await SyncLog.findOne().sort({ createdAt: -1 }).lean();
+            syncResult = { syncLog: latestLog };
+        } else {
+            const runOut = await runSync({
+                isTest: isTestMode,
+                maxPages,
+                stateId
+            });
+            const latestLog = await SyncLog.findOne().sort({ createdAt: -1 }).lean();
+            syncResult = {
+                syncLog: latestLog,
+                newProperties: runOut?.counters?.newProperties || 0,
+                updatedProperties: runOut?.counters?.updatedProperties || 0,
+                totalFetched: runOut?.counters?.totalFetched || 0
+            };
+        }
 
-        await syncLog.save();
-
-        await recordAudit("Triggered Crawler Sync", "sync", syncLog._id.toString(), "Bank Notices Synchronization", {
-            fetched: syncLog.totalFetched,
-            duration: "2.4s"
+        await recordAudit("Triggered Live All-India Crawler Sync", "sync", syncResult.syncLog?._id?.toString() || "sync", "All-India Bank Notices Synchronization", {
+            fetched: syncResult.totalFetched || syncResult.syncLog?.totalFetched || 0,
+            newProperties: syncResult.newProperties || syncResult.syncLog?.newProperties || 0,
+            updatedProperties: syncResult.updatedProperties || syncResult.syncLog?.updatedProperties || 0
         });
 
         res.json({
             success: true,
-            message: "Crawler synchronization executed successfully",
-            syncLog
+            message: "Live All-India crawler synchronization executed successfully",
+            newProperties: syncResult.newProperties || syncResult.syncLog?.newProperties || 0,
+            updatedProperties: syncResult.updatedProperties || syncResult.syncLog?.updatedProperties || 0,
+            syncLog: syncResult.syncLog
         });
     } catch (error) {
         console.error("POST /api/sync/trigger error:", error);
@@ -2415,11 +2674,11 @@ app.post("/api/sync/trigger", async (req, res) => {
 });
 
 // Crawler settings
-app.get("/api/admin/crawler/settings", (req, res) => {
+app.get("/api/admin/crawler/settings", requireFreshPropertyAdmin, (req, res) => {
     res.json({ success: true, settings: crawlerSettings });
 });
 
-app.post("/api/admin/crawler/settings", async (req, res) => {
+app.post("/api/admin/crawler/settings", requireFreshPropertyAdmin, async (req, res) => {
     crawlerSettings = { ...crawlerSettings, ...req.body, lastUpdated: new Date() };
     await recordAudit("Updated Crawler Engine Settings", "system", "crawler-settings", "Configuration Adjusted", req.body);
     res.json({ success: true, message: "Crawler engine settings saved", settings: crawlerSettings });
@@ -2429,7 +2688,7 @@ app.post("/api/admin/crawler/settings", async (req, res) => {
 // 10. Data Export
 // ===============================
 
-app.get("/api/admin/export", async (req, res) => {
+app.get("/api/admin/export", requireFreshPropertyAdmin, async (req, res) => {
     try {
         const format = req.query.format || "json";
         const properties = await Property.find().lean();

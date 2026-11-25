@@ -1,32 +1,33 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Building2, MapPin, MessageCircle, RotateCcw, Send, X } from "lucide-react";
-import { fetchChatStatus, sendChatMessage } from "../services/chatService";
+import { Building2, Calculator, MapPin, MessageCircle, RotateCcw, Send, X } from "lucide-react";
+import { fetchChatStatus, sendChatMessage, convertPropertyAreaFromSqFt } from "../services/chatService";
 import { AdvisoryDeskIcon } from "./BrandIcons";
 
 const STORAGE_KEY = "bw_chat_history_v1";
 const MAX_STORED = 30;
 
 const GENERAL_SUGGESTIONS = [
+    "1 Katha & 1 Satak in Sq.ft",
+    "5 Katha in Sq.ft & Satak",
+    "40x30 ft plot in Katha & Satak",
     "Flats in Kolkata under ₹50 lakh",
     "How do I buy a bank auction property?",
     "What is SARFAESI?",
-    "Physical vs symbolic possession?",
-    "Which banks have the most listings?",
-    "Upcoming auctions this month"
+    "Physical vs symbolic possession?"
 ];
 
 const PROPERTY_SUGGESTIONS = [
     "Explain this property",
+    "Convert this property area to Katha & Satak",
     "What are the EMD and auction dates?",
-    "Is this a safe purchase?",
     "Show similar properties nearby"
 ];
 
 const WELCOME = {
     role: "assistant",
     text:
-        "Welcome to the **Bidwallah Advisory Desk**.\n\nI can help you:\n- Find bank auction properties by city, budget, type or bank\n- Explain any property, its EMD and auction dates\n- Understand the auction process, SARFAESI and possession types\n\nWhat are you looking for today?"
+        "Welcome to the **Bidwallah Advisory Desk**.\n\nI can help you:\n- **Calculate Property & Land Units**: Convert **Sq.ft, Katha (720 sq.ft), Satak/Decimal (435.6 sq.ft), Bigha, Chattak & Gaj** or plot dimensions (e.g. *40x30 ft*)\n- Find bank auction & rental properties by city, budget, or category\n- Explain EMD, SARFAESI, and possession types\n\nWhat would you like to calculate or search today?"
 };
 
 // ---------- Tiny safe markdown renderer (bold + bullet / numbered lists) ----------
@@ -128,8 +129,27 @@ export default function ChatAssistant() {
     const [input, setInput] = useState("");
     const [sending, setSending] = useState(false);
     const [status, setStatus] = useState(null); // null = unknown, { enabled }
+    const [calcOpen, setCalcOpen] = useState(false);
+    const [calcAmount, setCalcAmount] = useState("1");
+    const [calcUnit, setCalcUnit] = useState("katha");
     const scrollRef = useRef(null);
     const inputRef = useRef(null);
+
+    const calcUnitFactor =
+        calcUnit === "katha"
+            ? 720
+            : calcUnit === "satak"
+            ? 435.6
+            : calcUnit === "bigha"
+            ? 14400
+            : calcUnit === "chattak"
+            ? 45
+            : calcUnit === "gaj"
+            ? 9
+            : calcUnit === "acre"
+            ? 43560
+            : 1;
+    const liveCalc = convertPropertyAreaFromSqFt((Number(calcAmount) || 0) * calcUnitFactor);
 
     // Persist conversation for the browser session (survives page navigation)
     useEffect(() => {
@@ -244,6 +264,19 @@ export default function ChatAssistant() {
                         </div>
                         <button
                             type="button"
+                            onClick={() => setCalcOpen((v) => !v)}
+                            title="Quick Area Converter (Sq.ft, Katha, Satak)"
+                            className={`h-8 px-2 rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                                calcOpen
+                                    ? "bg-amber-400 text-slate-950"
+                                    : "bg-white/10 text-amber-300 hover:bg-white/20"
+                            }`}
+                        >
+                            <Calculator size={13} />
+                            <span>Converter</span>
+                        </button>
+                        <button
+                            type="button"
                             onClick={resetChat}
                             title="New conversation"
                             className="h-8 w-8 rounded-lg text-slate-400 hover:bg-white/10 hover:text-white flex items-center justify-center transition cursor-pointer"
@@ -259,6 +292,82 @@ export default function ChatAssistant() {
                             <X size={17} />
                         </button>
                     </div>
+
+                    {/* Interactive Property Unit Converter Drawer (Sq.ft, Katha, Satak, Bigha, Chattak, Gaj) */}
+                    {calcOpen && (
+                        <div className="bg-amber-50/90 border-b border-amber-200 px-3.5 py-2.5 space-y-2 text-xs">
+                            <div className="flex items-center justify-between">
+                                <span className="font-black text-slate-900 text-[11px] uppercase tracking-wider">
+                                    Instant Land &amp; Area Calculator (WB Standard)
+                                </span>
+                                <button
+                                    type="button"
+                                    onClick={() => send(`${calcAmount || 1} ${calcUnit} in sq ft, katha and satak`)}
+                                    className="rounded-lg bg-slate-950 text-amber-400 px-2.5 py-1 text-[10.5px] font-bold hover:bg-slate-800 cursor-pointer"
+                                >
+                                    Post in Chat
+                                </button>
+                            </div>
+                            <div className="grid grid-cols-12 gap-1.5">
+                                <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    value={calcAmount}
+                                    onChange={(e) => setCalcAmount(e.target.value)}
+                                    placeholder="Value"
+                                    className="col-span-5 rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 outline-none"
+                                />
+                                <select
+                                    value={calcUnit}
+                                    onChange={(e) => setCalcUnit(e.target.value)}
+                                    className="col-span-7 rounded-lg border border-amber-300 bg-white px-2 py-1.5 text-xs font-bold text-slate-800 outline-none"
+                                >
+                                    <option value="katha">Katha (1 Katha = 720 sq.ft)</option>
+                                    <option value="satak">Satak / Decimal (435.6 sq.ft)</option>
+                                    <option value="sqft">Square Feet (Sq.ft)</option>
+                                    <option value="bigha">Bigha (20 Katha = 14,400 sq.ft)</option>
+                                    <option value="chattak">Chattak (45 sq.ft)</option>
+                                    <option value="gaj">Gaj / Sq.yd (9 sq.ft)</option>
+                                    <option value="acre">Acre (100 Satak = 43,560 sq.ft)</option>
+                                </select>
+                            </div>
+                            <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                                <div className="rounded-lg bg-white border border-amber-200/80 px-2 py-1">
+                                    <span className="text-[9.5px] text-slate-400 font-bold block">Sq.ft</span>
+                                    <span className="font-black text-slate-900">
+                                        {liveCalc.sqft.toLocaleString("en-IN")}
+                                    </span>
+                                </div>
+                                <div className="rounded-lg bg-white border border-amber-200/80 px-2 py-1">
+                                    <span className="text-[9.5px] text-slate-400 font-bold block">Katha (WB)</span>
+                                    <span className="font-black text-emerald-700">
+                                        {Number(liveCalc.kathaWB.toFixed(2))}
+                                    </span>
+                                </div>
+                                <div className="rounded-lg bg-white border border-amber-200/80 px-2 py-1">
+                                    <span className="text-[9.5px] text-slate-400 font-bold block">Satak / Dec</span>
+                                    <span className="font-black text-teal-700">
+                                        {Number(liveCalc.satak.toFixed(2))}
+                                    </span>
+                                </div>
+                                <div className="rounded-lg bg-white border border-amber-200/80 px-2 py-1">
+                                    <span className="text-[9.5px] text-slate-400 font-bold block">Chattak</span>
+                                    <span className="font-black text-slate-800">{liveCalc.chattak}</span>
+                                </div>
+                                <div className="rounded-lg bg-white border border-amber-200/80 px-2 py-1">
+                                    <span className="text-[9.5px] text-slate-400 font-bold block">Bigha (WB)</span>
+                                    <span className="font-black text-slate-800">
+                                        {Number(liveCalc.bighaWB.toFixed(3))}
+                                    </span>
+                                </div>
+                                <div className="rounded-lg bg-white border border-amber-200/80 px-2 py-1">
+                                    <span className="text-[9.5px] text-slate-400 font-bold block">Gaj (Sq.yd)</span>
+                                    <span className="font-black text-slate-800">{liveCalc.gajSqYd}</span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Messages */}
                     <div ref={scrollRef} className="flex-1 overflow-y-auto px-3.5 py-4 space-y-3" aria-live="polite">

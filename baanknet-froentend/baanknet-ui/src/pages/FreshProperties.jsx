@@ -6,37 +6,26 @@ import {
     CheckCircle2,
     Film,
     Handshake,
-    Link2,
-    Loader2,
     MapPin,
     Maximize2,
     MessageSquareText,
     Phone,
     PlayCircle,
     Search,
-    UploadCloud,
     X
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { fetchFreshProperties, appendFreshPropertyVideo } from "../services/freshPropertyService";
-import { uploadPropertyVideo } from "../services/adminService";
-import {
-    VIDEO_ACCEPT,
-    MAX_VIDEO_MB,
-    parseVideoUrl,
-    resolveMediaUrl,
-    getEmbedUrl
-} from "../utils/media";
+import { useEffect, useMemo, useState } from "react";
+import { fetchFreshProperties } from "../services/freshPropertyService";
+import { resolveMediaUrl, getEmbedUrl } from "../utils/media";
 import { formatINR } from "../utils/formatters";
-import { useApp } from "../context/AppContext";
 import FreshEnquiryModal from "../components/FreshEnquiryModal";
 import PropertyVideos from "../components/PropertyVideos";
 import SoldStamp from "../components/SoldStamp";
 
 const FRESH_TYPE_PILLS = ["All", "Apartment", "House", "Plot", "Commercial"];
 
-function FreshPropertyCard({ property, onEnquire, onOpenVideoUploader }) {
+function FreshPropertyCard({ property, onEnquire }) {
     const [selectedPhoto, setSelectedPhoto] = useState(0);
     const [imageError, setImageError] = useState(false);
     const [mediaTab, setMediaTab] = useState("photos"); // "photos" | "video"
@@ -85,14 +74,6 @@ function FreshPropertyCard({ property, onEnquire, onOpenVideoUploader }) {
                 ) : (
                     <div className="flex flex-col items-center gap-2 text-slate-400">
                         <Building2 size={44} />
-                        <button
-                            type="button"
-                            onClick={() => onOpenVideoUploader(property)}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 px-3 py-1 text-[11px] font-bold text-white transition cursor-pointer"
-                        >
-                            <UploadCloud size={12} />
-                            <span>Upload Property Video</span>
-                        </button>
                     </div>
                 )}
 
@@ -106,9 +87,9 @@ function FreshPropertyCard({ property, onEnquire, onOpenVideoUploader }) {
 
                 {property.isSold && <SoldStamp variant="card" />}
 
-                {/* Interactive Photo / Video Toggle & Quick Upload Pill */}
-                <div className="absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1.5">
-                    {videoCount > 0 && photos.length > 0 && (
+                {/* Interactive Photo / Video Toggle */}
+                {videoCount > 0 && photos.length > 0 && (
+                    <div className="absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1.5">
                         <button
                             type="button"
                             onClick={() => setMediaTab(mediaTab === "video" ? "photos" : "video")}
@@ -121,17 +102,8 @@ function FreshPropertyCard({ property, onEnquire, onOpenVideoUploader }) {
                                     : `Watch Video (${videoCount})`}
                             </span>
                         </button>
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => onOpenVideoUploader(property)}
-                        className="inline-flex items-center gap-1 rounded-full bg-red-600/95 hover:bg-red-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-md transition cursor-pointer"
-                        title="Upload a walkthrough video for this property"
-                    >
-                        <UploadCloud size={12} />
-                        <span>+ Video</span>
-                    </button>
-                </div>
+                    </div>
+                )}
             </div>
 
             {/* Thumbnail Strip (visible immediately if multiple photos exist) */}
@@ -306,7 +278,6 @@ function FreshPropertyCard({ property, onEnquire, onOpenVideoUploader }) {
 }
 
 export default function FreshProperties() {
-    const { addToast } = useApp();
     const [properties, setProperties] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -316,14 +287,6 @@ export default function FreshProperties() {
     const [selectedType, setSelectedType] = useState("All");
     const [onlyWithVideo, setOnlyWithVideo] = useState(false);
 
-    // Inline Video Upload Drawer / Modal state
-    const [videoUploaderOpen, setVideoUploaderOpen] = useState(false);
-    const [targetPropertyId, setTargetPropertyId] = useState("");
-    const [videoCaption, setVideoCaption] = useState("");
-    const [videoLinkInput, setVideoLinkInput] = useState("");
-    const [uploadingProgress, setUploadingProgress] = useState(null);
-    const videoFileInputRef = useRef(null);
-
     useEffect(() => {
         let active = true;
         // oxlint-disable-next-line react/set-state-in-effect -- intentional: fetch data when the page opens
@@ -332,107 +295,12 @@ export default function FreshProperties() {
             if (active) {
                 const list = Array.isArray(response?.data) ? response.data : [];
                 setProperties(list);
-                setTargetPropertyId((prev) => prev || (list[0]?._id ?? ""));
             }
         })
             .catch(() => { if (active) setError("Unable to load fresh properties. Please try again."); })
             .finally(() => { if (active) setLoading(false); });
         return () => { active = false; };
     }, [attempt]);
-
-    const handleOpenVideoUploader = (property = null) => {
-        if (property?._id) {
-            setTargetPropertyId(property._id);
-        } else if (properties.length > 0 && !targetPropertyId) {
-            setTargetPropertyId(properties[0]._id);
-        }
-        setVideoCaption("");
-        setVideoLinkInput("");
-        setVideoUploaderOpen(true);
-    };
-
-    const handleUploadDeviceVideo = async (e) => {
-        const file = e.target.files?.[0];
-        e.target.value = "";
-        if (!file) return;
-        const propId = targetPropertyId || properties[0]?._id;
-        if (!propId) {
-            addToast("Please create a Fresh Property listing first before uploading a video.", "warning");
-            return;
-        }
-        if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
-            addToast(`Video exceeds the ${MAX_VIDEO_MB} MB limit.`, "error");
-            return;
-        }
-
-        setUploadingProgress(0);
-        try {
-            const targetProp = properties.find((p) => p._id === propId);
-            const uploaded = await uploadPropertyVideo(file, (pct) => setUploadingProgress(pct));
-            const title = videoCaption.trim() || file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").slice(0, 120);
-            const updatedRes = await appendFreshPropertyVideo(
-                propId,
-                {
-                    url: uploaded.url,
-                    source: "upload",
-                    title
-                },
-                targetProp?.videos || []
-            );
-            if (updatedRes?.data) {
-                setProperties((prev) => prev.map((p) => (p._id === propId ? updatedRes.data : p)));
-            } else {
-                setAttempt((a) => a + 1);
-            }
-            addToast("Walkthrough video uploaded and attached to Fresh Property!", "success");
-            setVideoCaption("");
-            setVideoUploaderOpen(false);
-        } catch (err) {
-            addToast(err?.response?.data?.message || err.message || "Failed to upload video.", "error");
-        } finally {
-            setUploadingProgress(null);
-        }
-    };
-
-    const handleAttachVideoLink = async (e) => {
-        e.preventDefault();
-        const parsed = parseVideoUrl(videoLinkInput);
-        if (!parsed) {
-            addToast("Please paste a valid YouTube, Vimeo, or direct .mp4/.webm video URL.", "warning");
-            return;
-        }
-        const propId = targetPropertyId || properties[0]?._id;
-        if (!propId) {
-            addToast("Please create a Fresh Property listing first.", "warning");
-            return;
-        }
-        setUploadingProgress(50);
-        try {
-            const targetProp = properties.find((p) => p._id === propId);
-            const updatedRes = await appendFreshPropertyVideo(
-                propId,
-                {
-                    url: parsed.url,
-                    source: parsed.source,
-                    title: videoCaption.trim() || "Property Walkthrough"
-                },
-                targetProp?.videos || []
-            );
-            if (updatedRes?.data) {
-                setProperties((prev) => prev.map((p) => (p._id === propId ? updatedRes.data : p)));
-            } else {
-                setAttempt((a) => a + 1);
-            }
-            addToast("Video walkthrough link attached to Fresh Property!", "success");
-            setVideoLinkInput("");
-            setVideoCaption("");
-            setVideoUploaderOpen(false);
-        } catch (err) {
-            addToast(err?.response?.data?.message || "Failed to attach video link.", "error");
-        } finally {
-            setUploadingProgress(null);
-        }
-    };
 
     const filteredProperties = useMemo(() => {
         return properties.filter((prop) => {
@@ -468,168 +336,7 @@ export default function FreshProperties() {
                         Watch HD walkthrough videos, check the exact GPS pin, and call or enquire directly.
                     </p>
                 </div>
-
-                {/* Upload Video Section Trigger & Admin Manage Link */}
-                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                    <button
-                        type="button"
-                        onClick={() => setVideoUploaderOpen((prev) => !prev)}
-                        className="inline-flex items-center gap-2 rounded-2xl bg-red-600 hover:bg-red-700 px-4 py-3 text-xs sm:text-sm font-extrabold text-white shadow-md shadow-red-600/20 transition cursor-pointer"
-                    >
-                        <Film size={16} />
-                        <span>{videoUploaderOpen ? "Close Video Uploader" : "Upload Property Video"}</span>
-                    </button>
-                    <Link
-                        to="/admin/fresh-properties"
-                        className="inline-flex items-center gap-1.5 rounded-2xl border border-slate-200 bg-white hover:bg-slate-50 px-4 py-3 text-xs sm:text-sm font-bold text-slate-700 shadow-2xs transition"
-                    >
-                        <UploadCloud size={16} className="text-red-600" />
-                        <span>Manage Fresh Listings</span>
-                    </Link>
-                </div>
             </div>
-
-            {/* Dedicated Video Upload Section for Fresh Properties */}
-            {videoUploaderOpen && (
-                <section className="mt-6 rounded-3xl border border-red-200/80 bg-gradient-to-br from-white via-white to-red-50/40 p-5 sm:p-7 shadow-lg animate-scale-up">
-                    <div className="flex items-start justify-between gap-3 mb-5">
-                        <div className="flex items-center gap-3">
-                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-red-600 text-white shadow-sm">
-                                <Film size={20} />
-                            </div>
-                            <div>
-                                <h2 className="text-base sm:text-lg font-black text-slate-900">
-                                    Upload Walkthrough Video to Fresh Property
-                                </h2>
-                                <p className="text-xs text-slate-500">
-                                    Select a Fresh Property below, then upload an MP4/MOV/WebM video from your device or paste a YouTube/Vimeo link.
-                                </p>
-                            </div>
-                        </div>
-                        <button
-                            type="button"
-                            onClick={() => setVideoUploaderOpen(false)}
-                            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
-                        >
-                            <X size={18} />
-                        </button>
-                    </div>
-
-                    {properties.length === 0 ? (
-                        <div className="rounded-2xl border border-slate-200 bg-white p-5 text-center space-y-3">
-                            <p className="text-sm font-semibold text-slate-700">
-                                No Fresh Properties exist yet. Create your first Fresh Property listing to attach videos.
-                            </p>
-                            <Link
-                                to="/admin/fresh-properties"
-                                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-red-700"
-                            >
-                                <UploadCloud size={15} />
-                                <span>Add Fresh Property in Admin Panel</span>
-                            </Link>
-                        </div>
-                    ) : (
-                        <div className="space-y-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <label className="block text-xs font-bold text-slate-700">
-                                    1. Select Fresh Property *
-                                    <select
-                                        value={targetPropertyId}
-                                        onChange={(e) => setTargetPropertyId(e.target.value)}
-                                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs sm:text-sm font-bold text-slate-900 outline-none focus:border-red-500"
-                                    >
-                                        {properties.map((p) => (
-                                            <option key={p._id} value={p._id}>
-                                                {p.title} ({p.city} — {formatINR(p.price)})
-                                            </option>
-                                        ))}
-                                    </select>
-                                </label>
-
-                                <label className="block text-xs font-bold text-slate-700">
-                                    2. Video Title / Caption (optional)
-                                    <input
-                                        type="text"
-                                        value={videoCaption}
-                                        onChange={(e) => setVideoCaption(e.target.value)}
-                                        placeholder="e.g. Full 3 BHK Interior Walkthrough & Balcony View"
-                                        maxLength={120}
-                                        className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-xs sm:text-sm font-semibold text-slate-900 outline-none focus:border-red-500"
-                                    />
-                                </label>
-                            </div>
-
-                            <input
-                                ref={videoFileInputRef}
-                                type="file"
-                                accept={`${VIDEO_ACCEPT},.mp4,.mov,.webm,.m4v,.ogv`}
-                                className="hidden"
-                                onChange={handleUploadDeviceVideo}
-                            />
-
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                                {/* Option A: Upload File from Phone / Computer */}
-                                <button
-                                    type="button"
-                                    disabled={uploadingProgress !== null}
-                                    onClick={() => videoFileInputRef.current?.click()}
-                                    className="flex items-center gap-3.5 rounded-2xl border-2 border-dashed border-red-300 bg-white hover:bg-red-50/50 hover:border-red-500 p-4 text-left transition cursor-pointer disabled:opacity-60"
-                                >
-                                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 border border-red-200 text-red-600">
-                                        {uploadingProgress !== null ? (
-                                            <Loader2 size={22} className="animate-spin" />
-                                        ) : (
-                                            <UploadCloud size={22} />
-                                        )}
-                                    </div>
-                                    <div className="min-w-0 flex-1">
-                                        <span className="block text-sm font-black text-slate-900">
-                                            {uploadingProgress !== null
-                                                ? `Uploading Video (${uploadingProgress}%)…`
-                                                : "Upload Video from Phone / Computer"}
-                                        </span>
-                                        <span className="block text-xs text-slate-500 mt-0.5">
-                                            MP4, MOV, WebM up to {MAX_VIDEO_MB} MB • Chunked high-speed upload
-                                        </span>
-                                        {uploadingProgress !== null && (
-                                            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-red-100">
-                                                <div
-                                                    className="h-full rounded-full bg-red-600 transition-all duration-200"
-                                                    style={{ width: `${uploadingProgress}%` }}
-                                                />
-                                            </div>
-                                        )}
-                                    </div>
-                                </button>
-
-                                {/* Option B: Paste YouTube / Vimeo / Direct MP4 Link */}
-                                <form onSubmit={handleAttachVideoLink} className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-2">
-                                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                                        <Link2 size={14} className="text-red-600" />
-                                        <span>Or Paste YouTube / Vimeo / Direct Video URL</span>
-                                    </label>
-                                    <div className="flex gap-2">
-                                        <input
-                                            type="url"
-                                            value={videoLinkInput}
-                                            onChange={(e) => setVideoLinkInput(e.target.value)}
-                                            placeholder="https://youtu.be/... or https://.../video.mp4"
-                                            className="h-10 flex-1 min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-900 outline-none focus:border-red-500 focus:bg-white"
-                                        />
-                                        <button
-                                            type="submit"
-                                            disabled={!videoLinkInput.trim() || uploadingProgress !== null}
-                                            className="h-10 shrink-0 rounded-xl bg-slate-950 hover:bg-slate-800 px-4 text-xs font-black text-amber-400 disabled:opacity-40 transition cursor-pointer"
-                                        >
-                                            Attach Video
-                                        </button>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-                    )}
-                </section>
-            )}
 
             {/* How it works */}
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -721,7 +428,6 @@ export default function FreshProperties() {
                             key={property._id}
                             property={property}
                             onEnquire={setEnquiryFor}
-                            onOpenVideoUploader={handleOpenVideoUploader}
                         />
                     ))}
                 </div>

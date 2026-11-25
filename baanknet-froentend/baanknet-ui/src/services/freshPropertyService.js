@@ -50,7 +50,7 @@ export async function saveFreshProperty(id, data) {
 export async function appendFreshPropertyVideo(id, videoEntry, existingVideos = []) {
     const videosToAppend = Array.isArray(videoEntry) ? videoEntry : [videoEntry];
     try {
-        return (await api.post(`/fresh-properties/${id}/videos`, { videos: videosToAppend })).data;
+        return (await api.post(`/admin/fresh-properties/${id}/videos`, { videos: videosToAppend })).data;
     } catch (err) {
         if (err?.response?.status === 404) {
             const merged = [...(Array.isArray(existingVideos) ? existingVideos : []), ...videosToAppend].slice(0, 10);

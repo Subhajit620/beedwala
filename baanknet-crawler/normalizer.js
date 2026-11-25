@@ -39,6 +39,43 @@ function normalizeProperty(source) {
         }
     }
 
+    // Optional Auction Date & EMD Submission Date parsing
+    const rawAuctionDate = source.auctionDate || source.auctionStartDate || source.eAuctionDate;
+    let auctionDate = undefined;
+    if (rawAuctionDate) {
+        const parsed = new Date(rawAuctionDate);
+        if (!isNaN(parsed.getTime())) {
+            auctionDate = parsed;
+        }
+    }
+
+    const rawEmdDate = source.emdSubmissionDate || source.emdLastDate;
+    let emdSubmissionDate = undefined;
+    if (rawEmdDate) {
+        const parsed = new Date(rawEmdDate);
+        if (!isNaN(parsed.getTime())) {
+            emdSubmissionDate = parsed;
+        }
+    }
+
+    const rawEmdAmount = source.emdAmount ?? source.emd;
+    const emdAmount =
+        rawEmdAmount !== undefined && rawEmdAmount !== null && !isNaN(parseFloat(rawEmdAmount))
+            ? parseFloat(rawEmdAmount)
+            : undefined;
+
+    const rawLat = source.latitude ?? source.lat;
+    const latitude =
+        rawLat !== undefined && rawLat !== null && rawLat !== "" && !isNaN(parseFloat(rawLat))
+            ? parseFloat(rawLat)
+            : undefined;
+
+    const rawLng = source.longitude ?? source.lng ?? source.lon;
+    const longitude =
+        rawLng !== undefined && rawLng !== null && rawLng !== "" && !isNaN(parseFloat(rawLng))
+            ? parseFloat(rawLng)
+            : undefined;
+
     return {
         sourcePropertyId,
         propertyUniqueId,
@@ -100,6 +137,12 @@ function normalizeProperty(source) {
 
         photos,
         displayImage,
+
+        ...(auctionDate ? { auctionDate } : {}),
+        ...(emdSubmissionDate ? { emdSubmissionDate } : {}),
+        ...(emdAmount !== undefined ? { emdAmount } : {}),
+        ...(latitude !== undefined ? { latitude } : {}),
+        ...(longitude !== undefined ? { longitude } : {}),
 
         createdOn
     };

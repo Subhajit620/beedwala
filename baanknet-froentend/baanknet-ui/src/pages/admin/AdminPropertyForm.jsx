@@ -31,10 +31,10 @@ import SoldStamp from "../../components/SoldStamp";
 
 // High quality sample gallery photos for testing (static — defined once at module level)
 const sampleGallery = [
-    { label: "Living Hall", url: "https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=1200&auto=format&fit=crop&q=80" },
-    { label: "Master Bedroom", url: "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=1200&auto=format&fit=crop&q=80" },
-    { label: "Modular Kitchen", url: "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=1200&auto=format&fit=crop&q=80" },
-    { label: "Balcony / Exterior", url: "https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=1200&auto=format&fit=crop&q=80" }
+    { label: "Residential Exterior", url: "/properties/residential-flat.jpg" },
+    { label: "Independent House", url: "/properties/independent-house.jpg" },
+    { label: "Commercial Building", url: "/properties/commercial-office.jpg" },
+    { label: "Retail / Land Plot", url: "/properties/retail-showroom.jpg" }
 ];
 
 // Property Amenities & Facilities options

@@ -8,11 +8,11 @@ const api = axios.create({
     }
 });
 
-// Request interceptor to attach JWT / Admin token
+// Request interceptor to attach JWT / Admin token when not already specified
 api.interceptors.request.use(
     (config) => {
         const token = localStorage.getItem("bw_admin_token");
-        if (token) {
+        if (token && !config.headers?.Authorization) {
             config.headers.Authorization = `Bearer ${token}`;
         }
         return config;

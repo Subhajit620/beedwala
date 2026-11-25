@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { BrowserRouter as Router, Routes, Route, Outlet, useLocation } from "react-router-dom";
+import { BrowserRouter as Router, Routes, Route, Outlet, useLocation, Navigate } from "react-router-dom";
 
 import { AppProvider, useApp } from "./context/AppContext";
 import { AdminAuthProvider } from "./context/AdminAuthContext";
@@ -30,6 +30,7 @@ import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminProperties from "./pages/admin/AdminProperties";
 import AdminFreshProperties from "./pages/admin/AdminFreshProperties";
+import AdminMarketplace from "./pages/admin/AdminMarketplace";
 import AdminPropertyForm from "./pages/admin/AdminPropertyForm";
 import AdminBanks from "./pages/admin/AdminBanks";
 import AdminDuplicates from "./pages/admin/AdminDuplicates";
@@ -96,6 +97,13 @@ export default function App() {
                             <Route path="/properties" element={<Properties />} />
                             <Route path="/fresh-properties" element={<FreshProperties />} />
                             <Route path="/properties/:id" element={<PropertyDetails />} />
+                            <Route path="/marketplace" element={<Navigate to="/" replace />} />
+                            <Route path="/rent-property" element={<Navigate to="/" replace />} />
+                            <Route path="/buy-property" element={<Navigate to="/fresh-properties" replace />} />
+                            <Route path="/marketplace/post" element={<Navigate to="/" replace />} />
+                            <Route path="/marketplace/edit/:id" element={<Navigate to="/" replace />} />
+                            <Route path="/marketplace/dashboard" element={<Navigate to="/" replace />} />
+                            <Route path="/marketplace/:id" element={<Navigate to="/" replace />} />
                             <Route path="/search" element={<Search />} />
                             <Route path="/about" element={<About />} />
                             <Route path="/contact" element={<Contact />} />
@@ -123,6 +131,7 @@ export default function App() {
                             }
                         >
                             <Route index element={<AdminDashboard />} />
+                            <Route path="marketplace" element={<AdminMarketplace />} />
                             <Route path="properties" element={<AdminProperties />} />
                             <Route path="fresh-properties" element={<AdminFreshProperties />} />
                             <Route path="properties/new" element={<AdminPropertyForm />} />

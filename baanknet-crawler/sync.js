@@ -1,6 +1,13 @@
-require("dotenv").config();
+try {
+    require("dotenv").config();
+} catch {}
 
-const mongoose = require("mongoose");
+let mongoose;
+try {
+    mongoose = require("mongoose");
+} catch {
+    mongoose = require("../baanknet-froentend/baanknet-server/node_modules/mongoose");
+}
 const config = require("./config");
 const Property = require("./property.model");
 const SyncLog = require("./sync-log.model");
@@ -83,7 +90,7 @@ async function processRecord(rawItem, syncStartedAt) {
         // Check if property already exists in database
         const existing = await Property.findOne(
             { sourcePropertyId: normalized.sourcePropertyId },
-            { contentHash: 1, _id: 1 }
+            { contentHash: 1, _id: 1, photos: 1, displayImage: 1 }
         ).lean();
 
         if (!existing) {
@@ -109,6 +116,17 @@ async function processRecord(rawItem, syncStartedAt) {
             return "UNCHANGED";
         }
 
+        // Preserve any admin-uploaded data:image/* photos or custom photos when updating
+        if (Array.isArray(existing.photos) && existing.photos.length > 0) {
+            const adminUploaded = existing.photos.filter((p) => typeof p === "string" && p.startsWith("data:image/"));
+            if (adminUploaded.length > 0) {
+                normalized.photos = Array.from(new Set([...adminUploaded, ...(normalized.photos || [])]));
+                if (existing.displayImage && existing.displayImage.startsWith("data:image/")) {
+                    normalized.displayImage = existing.displayImage;
+                }
+            }
+        }
+
         // UPDATED: Content changed, update full record
         await Property.updateOne(
             { _id: existing._id },
@@ -129,14 +147,17 @@ async function processRecord(rawItem, syncStartedAt) {
  * @param {Object} options
  * @param {boolean} [options.isTest=false] - If true, only crawl 2 pages for testing.
  * @param {number} [options.maxPages] - Optional cap on total pages to process.
+ * @param {number} [options.stateId] - Optional stateId filter (omit to crawl all states across India).
+ * @param {number} [options.cityId] - Optional cityId filter (omit to crawl all cities across India).
  * @returns {Promise<Object>} Sync metrics summary.
  */
-async function runSync({ isTest = false, maxPages = null } = {}) {
+async function runSync({ isTest = false, maxPages = null, stateId = config.defaultSearch.stateId, cityId = config.defaultSearch.cityId } = {}) {
     const syncStartedAt = new Date();
     const startTimeMs = Date.now();
 
-    logger.section(`BAANKNET PROPERTY SYNCHRONIZATION STARTED ${isTest ? "[TEST MODE - 2 PAGES]" : "[FULL SYNC - ALL PAGES]"}`);
+    logger.section(`BAANKNET PROPERTY SYNCHRONIZATION STARTED ${isTest ? "[TEST MODE - 2 PAGES]" : "[FULL SYNC - ALL STATES & CITIES]"}`);
     logger.info(`Target API: ${config.apiUrl}`);
+    logger.info(`Scope: ${stateId ? `State ID ${stateId}` : "All States"} / ${cityId ? `City ID ${cityId}` : "All Cities"}`);
     logger.info(`Throttling delay: ${config.requestDelayMs}ms per page`);
 
     let syncLog = null;
@@ -167,6 +188,8 @@ async function runSync({ isTest = false, maxPages = null } = {}) {
         // 1. Fetch Page 1 to read dynamic total and totalPages
         logger.info("Fetching Page 1 to initialize dynamic pagination...");
         const page1Result = await fetchProperties({
+            stateId,
+            cityId,
             page: 1,
             limit: config.pageSize
         });
@@ -212,6 +235,8 @@ async function runSync({ isTest = false, maxPages = null } = {}) {
             logger.info(`\nFetching Page ${page}/${totalPagesInApi}...`);
             try {
                 const pageResult = await fetchProperties({
+                    stateId,
+                    cityId,
                     page,
                     limit: config.pageSize
                 });
@@ -255,11 +280,18 @@ async function runSync({ isTest = false, maxPages = null } = {}) {
 
         if (isFullCrawlComplete) {
             logger.info("\nVerifying active properties for disappearing/removed listings...");
+            const deactivationFilter = {
+                lastSeenAt: { $lt: syncStartedAt },
+                isActive: true
+            };
+            if (stateId !== undefined && stateId !== null && stateId !== "") {
+                deactivationFilter.stateId = Number(stateId);
+            }
+            if (cityId !== undefined && cityId !== null && cityId !== "") {
+                deactivationFilter.cityId = Number(cityId);
+            }
             const deactivationResult = await Property.updateMany(
-                {
-                    lastSeenAt: { $lt: syncStartedAt },
-                    isActive: true
-                },
+                deactivationFilter,
                 {
                     $set: {
                         isActive: false,
@@ -363,13 +395,44 @@ async function runSync({ isTest = false, maxPages = null } = {}) {
     }
 }
 
+/**
+ * Crawls all 36 Indian States & Union Territories sequentially (State-by-State)
+ * to bypass Elasticsearch's 10,000-record single-query pagination cap.
+ */
+async function runAllStatesSync({ isTest = false, maxPagesPerState = null } = {}) {
+    logger.section(`STARTING STATE-BY-STATE ALL-INDIA SYNC (${config.ALL_STATES.length} STATES & UTs)`);
+    const summary = [];
+    for (const st of config.ALL_STATES) {
+        if (isShuttingDown) break;
+        logger.info(`\n>>> Syncing State: ${st.stateName} (stateId: ${st.stateId}) <<<`);
+        try {
+            const res = await runSync({
+                isTest,
+                maxPages: maxPagesPerState,
+                stateId: st.stateId
+            });
+            summary.push({ stateName: st.stateName, stateId: st.stateId, ...res.counters });
+        } catch (err) {
+            logger.error(`Failed syncing state ${st.stateName} (stateId: ${st.stateId}): ${err.message}`);
+        }
+    }
+    return summary;
+}
+
 // Standalone execution check
 if (require.main === module) {
     const isTest = process.argv.includes("--test");
+    const byState = process.argv.includes("--by-state") || process.argv.includes("--all-states");
     const maxPagesArg = process.argv.find(arg => arg.startsWith("--max-pages="));
     const maxPages = maxPagesArg ? parseInt(maxPagesArg.split("=")[1], 10) : null;
+    const stateIdArg = process.argv.find(arg => arg.startsWith("--state-id="));
+    const stateId = stateIdArg ? parseInt(stateIdArg.split("=")[1], 10) : config.defaultSearch.stateId;
 
-    runSync({ isTest, maxPages })
+    const jobPromise = byState
+        ? runAllStatesSync({ isTest, maxPagesPerState: maxPages })
+        : runSync({ isTest, maxPages, stateId });
+
+    jobPromise
         .then(() => {
             logger.info("Process finished. Disconnecting from MongoDB...");
             return mongoose.disconnect();
@@ -385,5 +448,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-    runSync
+    runSync,
+    runAllStatesSync
 };

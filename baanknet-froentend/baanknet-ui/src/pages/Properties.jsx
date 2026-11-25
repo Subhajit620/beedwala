@@ -254,7 +254,7 @@ export default function Properties() {
                             Bank Auction Asset Marketplace
                         </h1>
                         <p className="mt-1.5 text-xs sm:text-sm text-slate-500 max-w-2xl">
-                            Search and inspect verified SARFAESI bank auction notices across residential apartments, commercial plots, and industrial complexes in Kolkata.
+                            Search and inspect verified SARFAESI bank auction notices across residential apartments, commercial plots, and industrial complexes across all states and cities in India.
                         </p>
                     </div>
 

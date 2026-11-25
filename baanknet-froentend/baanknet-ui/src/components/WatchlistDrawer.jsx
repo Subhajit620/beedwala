@@ -65,7 +65,7 @@ export default function WatchlistDrawer() {
                             </div>
                         ) : (
                             savedProperties.map((property) => {
-                                const id = property.sourcePropertyId || property._id;
+                                const id = property.sourcePropertyId || property.propertyUniqueId || property._id;
                                 const cleanTitle = getCleanPropertyTitle(property);
                                 const photoSrc = property.displayImage || (property.photos && property.photos.length > 0 ? property.photos[0] : null);
                                 const hasPhoto = Boolean(photoSrc);

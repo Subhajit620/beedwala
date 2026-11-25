@@ -44,7 +44,7 @@ module.exports = function registerFreshProperties(app, mongoose, requireAdmin, r
         isPublished: { type: Boolean, default: false },
         isSold: { type: Boolean, default: false }
     }, { timestamps: true });
-    const FreshProperty = mongoose.model("FreshProperty", schema);
+    const FreshProperty = mongoose.models?.FreshProperty || mongoose.model("FreshProperty", schema);
     const fields = ["title", "description", "price", "propertyType", "address", "city", "state", "pincode", "latitude", "longitude", "area", "bedrooms", "bathrooms", "features", "photos", "videos", "contactPhone", "isPublished", "isSold"];
     const payload = body => Object.fromEntries(fields.filter(key => Object.hasOwn(body, key)).map(key => [key, body[key]]));
     const handleError = (res, error) => {
@@ -121,7 +121,7 @@ module.exports = function registerFreshProperties(app, mongoose, requireAdmin, r
             res.json({ success: true, data });
         } catch (error) { handleError(res, error); }
     });
-    app.post("/api/fresh-properties/:id/videos", async (req, res) => {
+    app.post("/api/admin/fresh-properties/:id/videos", requireAdmin, async (req, res) => {
         try {
             await ensureConnected();
             const rawList = Array.isArray(req.body?.videos)

@@ -31,7 +31,14 @@ export function AdminAuthProvider({ children }) {
                 localStorage.setItem("bw_admin_user", JSON.stringify(res.user));
             }
         } catch (err) {
-            console.warn("Session check fallback (keeping local session):", err.message);
+            if (err?.response?.status === 401) {
+                setToken("");
+                setAdminUser(null);
+                localStorage.removeItem("bw_admin_token");
+                localStorage.removeItem("bw_admin_user");
+            } else {
+                console.warn("Session check notice (keeping local session):", err.message);
+            }
         } finally {
             setLoading(false);
         }
@@ -55,40 +62,10 @@ export function AdminAuthProvider({ children }) {
                 localStorage.setItem("bw_admin_user", JSON.stringify(res.user));
                 return res;
             }
+            throw new Error(res?.message || "Invalid administrator credentials");
         } catch (apiErr) {
-            console.warn("Server auth endpoint notice, attempting local credential validation:", apiErr.message);
-
-            // Resilient fallback authentication for admin@bidwallah.com / admin@baanknet.com
-            const isValidUser = (cleanEmail === "admin@bidwallah.com" || cleanEmail === "admin@baanknet.com" || cleanEmail === "admin");
-            const isValidPass = (cleanPass === "admin123" || cleanPass === "admin");
-
-            if (isValidUser && isValidPass) {
-                const fallbackToken = "bw_adm_" + btoa(`${cleanEmail}:${Date.now()}`);
-                const fallbackUser = {
-                    name: "System Administrator",
-                    email: cleanEmail.includes("@") ? cleanEmail : "admin@bidwallah.com",
-                    role: "super_admin",
-                    lastLogin: new Date()
-                };
-
-                setToken(fallbackToken);
-                setAdminUser(fallbackUser);
-                localStorage.setItem("bw_admin_token", fallbackToken);
-                localStorage.setItem("bw_admin_user", JSON.stringify(fallbackUser));
-
-                return {
-                    success: true,
-                    token: fallbackToken,
-                    user: fallbackUser
-                };
-            }
-
             throw new Error(apiErr.response?.data?.message || apiErr.message || "Invalid administrator credentials");
         }
-    };
-
-    const quickDemoLogin = async () => {
-        return login("admin@bidwallah.com", "admin123");
     };
 
     const logout = () => {
@@ -106,7 +83,6 @@ export function AdminAuthProvider({ children }) {
                 isAuthenticated: Boolean(token && adminUser),
                 loading,
                 login,
-                quickDemoLogin,
                 logout
             }}
         >

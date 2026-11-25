@@ -244,7 +244,8 @@ export default function Search() {
                     </h1>
 
                     <p className="mt-1 text-xs sm:text-sm text-slate-500 mb-5">
-                        Found <strong className="text-slate-950 font-bold">{total.toLocaleString("en-IN")}</strong> matching bank notices in Kolkata
+                        Found <strong className="text-slate-950 font-bold">{total.toLocaleString("en-IN")}</strong> matching bank notices{" "}
+                        {filters.city ? `in ${filters.city}` : filters.state ? `in ${filters.state}` : "across India"}
                     </p>
 
                     <SearchBar

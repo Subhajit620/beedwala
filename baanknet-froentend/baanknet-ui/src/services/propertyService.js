@@ -41,3 +41,17 @@ export async function fetchPropertyById(id) {
     const response = await api.get(`/properties/${id}`);
     return response.data;
 }
+
+export async function fetchNearbyProperties({ city = "", state = "", locality = "", lat, lng, limit = 6 } = {}) {
+    const response = await api.get("/properties/nearby", {
+        params: {
+            city: city || undefined,
+            state: state || undefined,
+            locality: locality || undefined,
+            lat: lat || undefined,
+            lng: lng || undefined,
+            limit
+        }
+    });
+    return response.data;
+}

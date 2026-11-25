@@ -25,16 +25,16 @@ test("public listings only query published properties; every admin route require
     }
 });
 
-test("new listings default to draft and reject invalid price, photo URL and fractional bedrooms", () => {
+test("new listings default to draft and reject invalid price, photo URL and fractional bedrooms", async () => {
     const { schema } = setup();
     const Model = mongoose.models.FreshPropertyValidationTest || mongoose.model("FreshPropertyValidationTest", schema);
     const valid = { title: "Apartment", price: 5000000, propertyType: "Apartment", address: "Main Road", city: "Kolkata", state: "West Bengal", features: ["Parking"] };
     const property = new Model(valid);
     assert.equal(property.isPublished, false);
-    assert.equal(property.validateSync(), undefined);
-    assert.equal(new Model({ ...valid, bedrooms: null, bathrooms: null, area: null }).validateSync(), undefined);
+    await property.validate();
+    await new Model({ ...valid, bedrooms: null, bathrooms: null, area: null }).validate();
     for (const invalid of [{ price: -1 }, { title: " " }, { photos: ["javascript:alert(1)"] }, { bedrooms: 1.5 }]) {
-        assert.ok(new Model({ ...valid, ...invalid }).validateSync());
+        await assert.rejects(() => new Model({ ...valid, ...invalid }).validate());
     }
 });
 

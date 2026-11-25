@@ -41,10 +41,10 @@ export function AppProvider({ children }) {
 
     const [isVisitorLoginOpen, setIsVisitorLoginOpen] = useState(false);
     const [visitorLoginMandatory, setVisitorLoginMandatory] = useState(false);
-    const [visitorCountdown, setVisitorCountdown] = useState(15);
+    const [visitorCountdown, setVisitorCountdown] = useState(60);
     const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
 
-    // 15-second website timer: when visitor is not signed in, count down 15s and then pop up the mandatory login gate
+    // 1-minute (60-second) website timer: when visitor is not signed in, count down 60s and then pop up the mandatory login gate
     useEffect(() => {
         if (visitorUser || isLocationModalOpen) return;
 
@@ -103,7 +103,7 @@ export function AppProvider({ children }) {
             console.error("Error removing visitor user:", e);
         }
         setVisitorUser(null);
-        setVisitorCountdown(15);
+        setVisitorCountdown(60);
         setIsVisitorLoginOpen(false);
         setVisitorLoginMandatory(false);
         addToast("Signed out. Sign in again to view properties.", "info");

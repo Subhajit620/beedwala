@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useAdminAuth } from "../../context/AdminAuthContext";
 import logoImg from "../../assets/logo.jpg";
+import SeoHead from "../../components/SeoHead";
 
 export default function AdminLogin() {
     const { login, isAuthenticated } = useAdminAuth();
@@ -46,6 +47,7 @@ export default function AdminLogin() {
 
     return (
         <div className="flex min-h-screen items-center justify-center bg-[#F3F4F6] px-4 py-12 text-gray-800 font-sans">
+            <SeoHead title="Admin Sign In" noindex nofollow canonicalPath="/admin/login" />
             <div className="w-full max-w-md space-y-6">
                 {/* Brand Header */}
                 <div className="text-center space-y-2">

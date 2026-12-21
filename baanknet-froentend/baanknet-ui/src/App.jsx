@@ -1,8 +1,9 @@
-import React, { useEffect } from "react";
+import React, { useEffect, lazy, Suspense } from "react";
 import { BrowserRouter as Router, Routes, Route, Outlet, useLocation, Navigate } from "react-router-dom";
 
 import { AppProvider, useApp } from "./context/AppContext";
 import { AdminAuthProvider } from "./context/AdminAuthContext";
+import { isSearchEngineBot } from "./utils/seoBot";
 
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
@@ -13,6 +14,7 @@ import FlashLoader from "./components/FlashLoader";
 import ChatAssistant from "./components/ChatAssistant";
 import VisitorLoginModal, { PropertyLockWall } from "./components/VisitorLoginModal";
 import LeadMagnetWidget from "./components/LeadMagnetWidget";
+import { LoadingSpinner } from "./components/Loading";
 
 // Public Marketplace Pages
 import Home from "./pages/Home";
@@ -22,45 +24,55 @@ import PropertyDetails from "./pages/PropertyDetails";
 import Search from "./pages/Search";
 import About from "./pages/About";
 import Contact from "./pages/Contact";
+import NotFound from "./pages/NotFound";
 
-// Admin Portal Components & Pages
-import AdminProtectedRoute from "./components/admin/AdminProtectedRoute";
-import AdminLayout from "./components/admin/AdminLayout";
-import AdminLogin from "./pages/admin/AdminLogin";
-import AdminDashboard from "./pages/admin/AdminDashboard";
-import AdminProperties from "./pages/admin/AdminProperties";
-import AdminFreshProperties from "./pages/admin/AdminFreshProperties";
-import AdminMarketplace from "./pages/admin/AdminMarketplace";
-import AdminPropertyForm from "./pages/admin/AdminPropertyForm";
-import AdminBanks from "./pages/admin/AdminBanks";
-import AdminDuplicates from "./pages/admin/AdminDuplicates";
-import AdminAuditLogs from "./pages/admin/AdminAuditLogs";
-import AdminInquiries from "./pages/admin/AdminInquiries";
-import AdminCrawlerSync from "./pages/admin/AdminCrawlerSync";
-import AdminAnalytics from "./pages/admin/AdminAnalytics";
-import AdminSettings from "./pages/admin/AdminSettings";
+// Lazy-loaded Admin Portal Components & Pages (reduces public initial JS bundle for Core Web Vitals)
+const AdminProtectedRoute = lazy(() => import("./components/admin/AdminProtectedRoute"));
+const AdminLayout = lazy(() => import("./components/admin/AdminLayout"));
+const AdminLogin = lazy(() => import("./pages/admin/AdminLogin"));
+const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
+const AdminProperties = lazy(() => import("./pages/admin/AdminProperties"));
+const AdminFreshProperties = lazy(() => import("./pages/admin/AdminFreshProperties"));
+const AdminMarketplace = lazy(() => import("./pages/admin/AdminMarketplace"));
+const AdminPropertyForm = lazy(() => import("./pages/admin/AdminPropertyForm"));
+const AdminBanks = lazy(() => import("./pages/admin/AdminBanks"));
+const AdminDuplicates = lazy(() => import("./pages/admin/AdminDuplicates"));
+const AdminAuditLogs = lazy(() => import("./pages/admin/AdminAuditLogs"));
+const AdminInquiries = lazy(() => import("./pages/admin/AdminInquiries"));
+const AdminCrawlerSync = lazy(() => import("./pages/admin/AdminCrawlerSync"));
+const AdminAnalytics = lazy(() => import("./pages/admin/AdminAnalytics"));
+const AdminSettings = lazy(() => import("./pages/admin/AdminSettings"));
 
-// Public Marketplace Layout Wrapper with 15s Login Popup & Strict Property Gate
+const RouteFallback = (
+    <div className="min-h-screen bg-slate-50 flex items-center justify-center py-20">
+        <LoadingSpinner text="Loading..." />
+    </div>
+);
+
+// Public Marketplace Layout Wrapper with 60s Login Popup & Strict Property Gate (Bot-Indexable)
 function PublicLayout() {
     const location = useLocation();
     const { visitorUser, openVisitorLogin } = useApp();
+    const isBot = isSearchEngineBot();
 
     const isPropertyRoute =
         location.pathname.startsWith("/properties") ||
         location.pathname.startsWith("/fresh-properties") ||
         location.pathname.startsWith("/search");
 
+    const shouldGateProperties = !isBot && !visitorUser && isPropertyRoute;
+
     useEffect(() => {
-        if (!visitorUser && isPropertyRoute) {
+        if (shouldGateProperties) {
             openVisitorLogin(true);
         }
-    }, [visitorUser, isPropertyRoute, openVisitorLogin]);
+    }, [shouldGateProperties, openVisitorLogin]);
 
     return (
         <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900 selection:bg-amber-500 selection:text-slate-950">
             <Navbar />
             <div className="flex-1">
-                {!visitorUser && isPropertyRoute ? (
+                {shouldGateProperties ? (
                     <div className="mx-auto max-w-5xl px-4 py-10 sm:py-16">
                         <PropertyLockWall
                             title="Sign In Required to View Properties"
@@ -74,12 +86,12 @@ function PublicLayout() {
             <Footer />
 
             {/* Global Interactive Components */}
-            <VisitorLoginModal />
-            <LeadMagnetWidget />
+            {!isBot && <VisitorLoginModal />}
+            {!isBot && <LeadMagnetWidget />}
             <Toast />
             <WatchlistDrawer />
             <CompareModal />
-            <ChatAssistant />
+            {!isBot && <ChatAssistant />}
         </div>
     );
 }
@@ -90,61 +102,64 @@ export default function App() {
             <AdminAuthProvider>
                 <FlashLoader />
                 <Router>
-                    <Routes>
-                        {/* 1. Public Marketplace Routes */}
-                        <Route element={<PublicLayout />}>
-                            <Route path="/" element={<Home />} />
-                            <Route path="/properties" element={<Properties />} />
-                            <Route path="/fresh-properties" element={<FreshProperties />} />
-                            <Route path="/properties/:id" element={<PropertyDetails />} />
-                            <Route path="/marketplace" element={<Navigate to="/" replace />} />
-                            <Route path="/rent-property" element={<Navigate to="/" replace />} />
-                            <Route path="/buy-property" element={<Navigate to="/fresh-properties" replace />} />
-                            <Route path="/marketplace/post" element={<Navigate to="/" replace />} />
-                            <Route path="/marketplace/edit/:id" element={<Navigate to="/" replace />} />
-                            <Route path="/marketplace/dashboard" element={<Navigate to="/" replace />} />
-                            <Route path="/marketplace/:id" element={<Navigate to="/" replace />} />
-                            <Route path="/search" element={<Search />} />
-                            <Route path="/about" element={<About />} />
-                            <Route path="/contact" element={<Contact />} />
-                        </Route>
+                    <Suspense fallback={RouteFallback}>
+                        <Routes>
+                            {/* 1. Public Marketplace Routes */}
+                            <Route element={<PublicLayout />}>
+                                <Route path="/" element={<Home />} />
+                                <Route path="/properties" element={<Properties />} />
+                                <Route path="/fresh-properties" element={<FreshProperties />} />
+                                <Route path="/properties/:id" element={<PropertyDetails />} />
+                                <Route path="/marketplace" element={<Navigate to="/" replace />} />
+                                <Route path="/rent-property" element={<Navigate to="/" replace />} />
+                                <Route path="/buy-property" element={<Navigate to="/fresh-properties" replace />} />
+                                <Route path="/marketplace/post" element={<Navigate to="/" replace />} />
+                                <Route path="/marketplace/edit/:id" element={<Navigate to="/" replace />} />
+                                <Route path="/marketplace/dashboard" element={<Navigate to="/" replace />} />
+                                <Route path="/marketplace/:id" element={<Navigate to="/" replace />} />
+                                <Route path="/search" element={<Search />} />
+                                <Route path="/about" element={<About />} />
+                                <Route path="/contact" element={<Contact />} />
+                                <Route path="*" element={<NotFound />} />
+                            </Route>
 
-                        {/* 2. Admin Authentication Route */}
-                        <Route
-                            path="/admin/login"
-                            element={
-                                <>
-                                    <AdminLogin />
-                                    <Toast />
-                                </>
-                            }
-                        />
+                            {/* 2. Admin Authentication Route */}
+                            <Route
+                                path="/admin/login"
+                                element={
+                                    <>
+                                        <AdminLogin />
+                                        <Toast />
+                                    </>
+                                }
+                            />
 
-                        {/* 3. Protected Enterprise Admin Console Routes */}
-                        <Route
-                            path="/admin"
-                            element={
-                                <AdminProtectedRoute>
-                                    <AdminLayout />
-                                    <Toast />
-                                </AdminProtectedRoute>
-                            }
-                        >
-                            <Route index element={<AdminDashboard />} />
-                            <Route path="marketplace" element={<AdminMarketplace />} />
-                            <Route path="properties" element={<AdminProperties />} />
-                            <Route path="fresh-properties" element={<AdminFreshProperties />} />
-                            <Route path="properties/new" element={<AdminPropertyForm />} />
-                            <Route path="properties/edit/:id" element={<AdminPropertyForm />} />
-                            <Route path="banks" element={<AdminBanks />} />
-                            <Route path="duplicates" element={<AdminDuplicates />} />
-                            <Route path="audit-logs" element={<AdminAuditLogs />} />
-                            <Route path="inquiries" element={<AdminInquiries />} />
-                            <Route path="sync" element={<AdminCrawlerSync />} />
-                            <Route path="analytics" element={<AdminAnalytics />} />
-                            <Route path="settings" element={<AdminSettings />} />
-                        </Route>
-                    </Routes>
+                            {/* 3. Protected Enterprise Admin Console Routes */}
+                            <Route
+                                path="/admin"
+                                element={
+                                    <AdminProtectedRoute>
+                                        <AdminLayout />
+                                        <Toast />
+                                    </AdminProtectedRoute>
+                                }
+                            >
+                                <Route index element={<AdminDashboard />} />
+                                <Route path="marketplace" element={<AdminMarketplace />} />
+                                <Route path="properties" element={<AdminProperties />} />
+                                <Route path="fresh-properties" element={<AdminFreshProperties />} />
+                                <Route path="properties/new" element={<AdminPropertyForm />} />
+                                <Route path="properties/edit/:id" element={<AdminPropertyForm />} />
+                                <Route path="banks" element={<AdminBanks />} />
+                                <Route path="duplicates" element={<AdminDuplicates />} />
+                                <Route path="audit-logs" element={<AdminAuditLogs />} />
+                                <Route path="inquiries" element={<AdminInquiries />} />
+                                <Route path="sync" element={<AdminCrawlerSync />} />
+                                <Route path="analytics" element={<AdminAnalytics />} />
+                                <Route path="settings" element={<AdminSettings />} />
+                            </Route>
+                        </Routes>
+                    </Suspense>
                 </Router>
             </AdminAuthProvider>
         </AppProvider>

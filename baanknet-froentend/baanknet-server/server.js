@@ -2858,6 +2858,132 @@ app.post("/api/auth/visitor-login", async (req, res) => {
 require("./chat")(app, { Property, mongoose });
 
 // ===============================
+// Technical SEO: Read-Only Robots & Dynamic XML Sitemap
+// ===============================
+
+const SEO_SITE_URL = (process.env.SITE_URL || "https://bidwallah.com").replace(/\/+$/, "");
+
+const escapeXml = (str = "") =>
+    String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;");
+
+const formatIsoDate = (value) => {
+    const dt = value ? new Date(value) : new Date();
+    if (Number.isNaN(dt.getTime())) {
+        return new Date().toISOString().split("T")[0];
+    }
+    return dt.toISOString().split("T")[0];
+};
+
+app.get("/robots.txt", (req, res) => {
+    res.set("Content-Type", "text/plain; charset=utf-8");
+    res.set("Cache-Control", "public, max-age=86400");
+    res.send(
+        [
+            "User-agent: *",
+            "Allow: /",
+            "Disallow: /admin",
+            "Disallow: /admin/",
+            "Disallow: /api/",
+            "Disallow: /search?",
+            "",
+            `Sitemap: ${SEO_SITE_URL}/sitemap.xml`
+        ].join("\n")
+    );
+});
+
+const handleSitemapXml = async (req, res) => {
+    try {
+        const today = new Date().toISOString().split("T")[0];
+
+        // Strictly read-only query against active listings
+        const activeProperties =
+            mongoose.connection.readyState === 1
+                ? await Property.find({ isActive: true })
+                      .select("sourcePropertyId propertyUniqueId updatedAt createdOn cityName stateName")
+                      .sort({ updatedAt: -1 })
+                      .limit(5000)
+                      .lean()
+                : [];
+
+        const staticUrls = [
+            { loc: `${SEO_SITE_URL}/`, lastmod: today, changefreq: "daily", priority: "1.0" },
+            { loc: `${SEO_SITE_URL}/properties`, lastmod: today, changefreq: "hourly", priority: "0.9" },
+            { loc: `${SEO_SITE_URL}/fresh-properties`, lastmod: today, changefreq: "daily", priority: "0.8" },
+            { loc: `${SEO_SITE_URL}/about`, lastmod: today, changefreq: "monthly", priority: "0.6" },
+            { loc: `${SEO_SITE_URL}/contact`, lastmod: today, changefreq: "monthly", priority: "0.6" }
+        ];
+
+        // Top unique cities & states for clean landing URLs (read-only derivation)
+        const topStates = new Set();
+        const topCities = new Set();
+        const propertyUrls = [];
+
+        for (const item of activeProperties) {
+            const id = item.sourcePropertyId || item.propertyUniqueId || (item._id ? String(item._id) : "");
+            if (id) {
+                propertyUrls.push({
+                    loc: `${SEO_SITE_URL}/properties/${encodeURIComponent(String(id))}`,
+                    lastmod: formatIsoDate(item.updatedAt || item.createdOn),
+                    changefreq: "weekly",
+                    priority: "0.7"
+                });
+            }
+            if (item.stateName && topStates.size < 36) {
+                topStates.add(String(item.stateName).trim());
+            }
+            if (item.cityName && topCities.size < 60) {
+                topCities.add(String(item.cityName).trim());
+            }
+        }
+
+        const locationUrls = [
+            ...Array.from(topStates).map((state) => ({
+                loc: `${SEO_SITE_URL}/properties?state=${encodeURIComponent(state)}`,
+                lastmod: today,
+                changefreq: "daily",
+                priority: "0.8"
+            })),
+            ...Array.from(topCities).map((city) => ({
+                loc: `${SEO_SITE_URL}/properties?city=${encodeURIComponent(city)}`,
+                lastmod: today,
+                changefreq: "daily",
+                priority: "0.8"
+            }))
+        ];
+
+        const allUrls = [...staticUrls, ...locationUrls, ...propertyUrls];
+
+        const xmlParts = [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        ];
+
+        for (const u of allUrls) {
+            xmlParts.push(
+                `  <url><loc>${escapeXml(u.loc)}</loc><lastmod>${escapeXml(u.lastmod)}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`
+            );
+        }
+
+        xmlParts.push("</urlset>");
+
+        res.set("Content-Type", "application/xml; charset=utf-8");
+        res.set("Cache-Control", "public, max-age=3600");
+        res.status(200).send(xmlParts.join("\n"));
+    } catch (error) {
+        console.error("GET /sitemap.xml error:", error);
+        res.status(500).set("Content-Type", "text/plain").send("Failed to generate sitemap");
+    }
+};
+
+app.get("/sitemap.xml", handleSitemapXml);
+app.get("/api/sitemap.xml", handleSitemapXml);
+
+// ===============================
 // Start Server
 // ===============================
 

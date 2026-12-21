@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Volume2, VolumeX, RotateCcw, ArrowRight } from "lucide-react";
+import { isSearchEngineBot } from "../utils/seoBot";
 
 /**
  * BIDWALLAH — Smooth, Responsive, Professional Hammer Hit Animation
@@ -25,7 +26,7 @@ export default function FlashLoader({ onComplete }) {
     const [phase, setPhase] = useState(0);
     const [soundEnabled, setSoundEnabled] = useState(true);
     const [isExiting, setIsExiting] = useState(false);
-    const [isMounted, setIsMounted] = useState(true);
+    const [isMounted, setIsMounted] = useState(() => !isSearchEngineBot());
     const [replayKey, setReplayKey] = useState(0);
 
     const audioCtxRef = useRef(null);
@@ -670,9 +671,9 @@ export default function FlashLoader({ onComplete }) {
 
                         {/* Brand Heading */}
                         <div className="logo-item logo-item-2">
-                            <h1 className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-wider uppercase text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.85)]">
+                            <div className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-wider uppercase text-white drop-shadow-[0_2px_18px_rgba(0,0,0,0.85)]">
                                 BID<span className="text-amber-500">WALLAH</span>
-                            </h1>
+                            </div>
                         </div>
 
                         {/* Tagline */}

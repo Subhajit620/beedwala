@@ -22,6 +22,7 @@ import { formatINR } from "../utils/formatters";
 import FreshEnquiryModal from "../components/FreshEnquiryModal";
 import PropertyVideos from "../components/PropertyVideos";
 import SoldStamp from "../components/SoldStamp";
+import SeoHead, { SITE_URL } from "../components/SeoHead";
 
 const FRESH_TYPE_PILLS = ["All", "Apartment", "House", "Plot", "Commercial"];
 
@@ -325,6 +326,29 @@ export default function FreshProperties() {
 
     return (
         <main className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+            <SeoHead
+                title="Fresh Direct Sale Properties (No Auction, Zero EMD)"
+                description="Browse verified fixed-price residential flats, houses, plots, and commercial properties uploaded directly by Bidwallah Admin with HD walkthrough videos and GPS pins."
+                canonicalPath="/fresh-properties"
+                jsonLd={{
+                    "@context": "https://schema.org",
+                    "@graph": [
+                        {
+                            "@type": "CollectionPage",
+                            name: "Fresh Properties (Direct Buy)",
+                            url: `${SITE_URL}/fresh-properties`,
+                            description: "Admin-verified direct sale properties with fixed prices, walkthrough videos, and zero auction EMD."
+                        },
+                        {
+                            "@type": "BreadcrumbList",
+                            itemListElement: [
+                                { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+                                { "@type": "ListItem", position: 2, name: "Fresh Properties", item: `${SITE_URL}/fresh-properties` }
+                            ]
+                        }
+                    ]
+                }}
+            />
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div>
                     <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold uppercase tracking-wider text-emerald-700">

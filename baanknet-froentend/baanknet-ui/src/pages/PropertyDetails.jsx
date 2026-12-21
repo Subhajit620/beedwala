@@ -33,6 +33,7 @@ import AuctionCountdown from "../components/AuctionCountdown";
 import InquiryModal from "../components/InquiryModal";
 import { LoadingSpinner } from "../components/Loading";
 import { useApp } from "../context/AppContext";
+import SeoHead, { SITE_URL } from "../components/SeoHead";
 
 export default function PropertyDetails() {
     const { id } = useParams();
@@ -115,6 +116,12 @@ export default function PropertyDetails() {
     if (error || !property) {
         return (
             <div className="min-h-screen bg-slate-50 py-20 px-4">
+                <SeoHead
+                    title="Property Not Found"
+                    description="The requested bank auction property listing is no longer available or has been archived."
+                    canonicalPath={`/properties/${id}`}
+                    noindex
+                />
                 <div className="mx-auto max-w-lg rounded-3xl border border-red-200 bg-white p-10 text-center shadow-xs">
                     <AlertCircle size={40} className="mx-auto text-red-500 mb-3" />
                     <h2 className="text-xl font-bold text-slate-900">
@@ -152,9 +159,115 @@ export default function PropertyDetails() {
     const saved = isSaved(propertyId);
     const compared = isCompared(propertyId);
 
+    const primaryImage =
+        (Array.isArray(property.images) && property.images[0]) ||
+        property.thumbnail ||
+        `${SITE_URL}/logo.jpg`;
+    const locationParts = [property.cityName, property.stateName].filter(Boolean).join(", ");
+    const seoTitle = `${cleanTitle}${locationParts ? ` in ${locationParts}` : ""} — Bank Auction`;
+    const seoDescription = [
+        `${cleanTitle}${locationParts ? ` located in ${locationParts}` : ""}.`,
+        property.propertyPrice ? `Reserve Price: ${formatINR(property.propertyPrice)}.` : "",
+        property.bankName ? `Bank: ${property.bankName}.` : "",
+        property.propertyPossessionType ? `Possession: ${property.propertyPossessionType}.` : "",
+        "View verified SARFAESI auction details on Bidwallah."
+    ]
+        .filter(Boolean)
+        .join(" ")
+        .slice(0, 160);
+
+    const propertyCanonicalPath = `/properties/${encodeURIComponent(String(propertyId))}`;
+    const propertyJsonLd = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "RealEstateListing",
+                name: cleanTitle,
+                description: seoDescription,
+                url: `${SITE_URL}${propertyCanonicalPath}`,
+                image: primaryImage,
+                datePosted: property.createdOn || property.createdAt || undefined,
+                offers: property.propertyPrice
+                    ? {
+                          "@type": "Offer",
+                          price: Number(property.propertyPrice),
+                          priceCurrency: "INR",
+                          availability: property.isSold
+                              ? "https://schema.org/SoldOut"
+                              : "https://schema.org/InStock",
+                          seller: property.bankName
+                              ? { "@type": "BankOrCreditUnion", name: property.bankName }
+                              : { "@type": "Organization", name: "Bidwallah" }
+                      }
+                    : undefined,
+                address: {
+                    "@type": "PostalAddress",
+                    streetAddress: property.propertyAddress || property.propertyLocation || undefined,
+                    addressLocality: property.cityName || undefined,
+                    addressRegion: property.stateName || undefined,
+                    postalCode: property.pincode || undefined,
+                    addressCountry: "IN"
+                }
+            },
+            {
+                "@type": "BreadcrumbList",
+                itemListElement: [
+                    { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+                    { "@type": "ListItem", position: 2, name: "Bank Auction Properties", item: `${SITE_URL}/properties` },
+                    ...(property.cityName
+                        ? [
+                              {
+                                  "@type": "ListItem",
+                                  position: 3,
+                                  name: property.cityName,
+                                  item: `${SITE_URL}/properties?city=${encodeURIComponent(property.cityName)}`
+                              }
+                          ]
+                        : []),
+                    {
+                        "@type": "ListItem",
+                        position: property.cityName ? 4 : 3,
+                        name: cleanTitle,
+                        item: `${SITE_URL}${propertyCanonicalPath}`
+                    }
+                ]
+            }
+        ]
+    };
+
     return (
         <main className="min-h-screen bg-slate-50 pt-5 sm:pt-8 pb-28 lg:pb-12">
+            <SeoHead
+                title={seoTitle}
+                description={seoDescription}
+                canonicalPath={propertyCanonicalPath}
+                image={primaryImage}
+                type="article"
+                jsonLd={propertyJsonLd}
+            />
             <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
+                {/* Semantic Breadcrumb Navigation for SEO & UX */}
+                <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                    <Link to="/" className="hover:text-amber-600 transition">Home</Link>
+                    <span aria-hidden="true">/</span>
+                    <Link to="/properties" className="hover:text-amber-600 transition">Properties</Link>
+                    {property.cityName && (
+                        <>
+                            <span aria-hidden="true">/</span>
+                            <Link
+                                to={`/properties?city=${encodeURIComponent(property.cityName)}`}
+                                className="hover:text-amber-600 transition"
+                            >
+                                {property.cityName}
+                            </Link>
+                        </>
+                    )}
+                    <span aria-hidden="true">/</span>
+                    <span className="font-semibold text-slate-800 line-clamp-1 max-w-[260px] sm:max-w-md" aria-current="page">
+                        {cleanTitle}
+                    </span>
+                </nav>
+
                 {/* Top Action Breadcrumb Bar */}
                 <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                     <Link

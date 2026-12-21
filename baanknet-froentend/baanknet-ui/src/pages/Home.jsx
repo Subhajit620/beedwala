@@ -37,6 +37,7 @@ import UserWelcomeModal from "../components/UserWelcomeModal";
 import { PropertyLockWall } from "../components/VisitorLoginModal";
 import { PropertyGridSkeleton } from "../components/Loading";
 import { useApp } from "../context/AppContext";
+import SeoHead, { SITE_URL } from "../components/SeoHead";
 
 export default function Home() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -189,6 +190,26 @@ export default function Home() {
 
     return (
         <div className="flex flex-col min-h-screen">
+            <SeoHead
+                title="Bidwallah — Verified Bank Auction & SARFAESI Properties in India"
+                description={`Explore ${stats.activeListings.toLocaleString("en-IN")}+ verified bank auction flats, houses, land plots & commercial properties across ${stats.totalStates} Indian states at 15–35% below market value.`}
+                canonicalPath="/"
+                jsonLd={{
+                    "@context": "https://schema.org",
+                    "@type": "Service",
+                    name: "Bidwallah Bank Auction & Direct Property Discovery",
+                    provider: {
+                        "@type": "Organization",
+                        name: "Bidwallah",
+                        url: `${SITE_URL}/`
+                    },
+                    areaServed: {
+                        "@type": "Country",
+                        name: "India"
+                    },
+                    serviceType: "Bank Auction & SARFAESI Real Estate Marketplace"
+                }}
+            />
             {/* Animated Buyer Welcome & Smart Property Finder Popup */}
             <UserWelcomeModal
                 isOpen={showWelcomeModal}

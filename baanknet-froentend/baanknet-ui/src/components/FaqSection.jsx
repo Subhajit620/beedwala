@@ -1,31 +1,55 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { ChevronDown, HelpCircle } from "lucide-react";
+
+const FAQS = [
+    {
+        q: "Is it legally safe to buy property through Bidwallah bank auctions?",
+        a: "Yes, 100%. Bank auctions on Bidwallah are conducted under the Securitisation and Reconstruction of Financial Assets and Enforcement of Security Interest (SARFAESI) Act, 2002. Upon full payment, the authorized officer issues an official Sale Certificate that confers clear, marketable title to the winning bidder free from all prior encumbrances."
+    },
+    {
+        q: "What is the difference between Symbolic and Physical Possession?",
+        a: "Physical possession means the bank has physically taken over the premises and can hand over vacant keys directly to you upon sale certificate registration. Symbolic possession means the bank holds legal title rights, but the formal physical eviction or DM court order handover is in progress."
+    },
+    {
+        q: "Can I get a home loan or commercial mortgage on a bank auction property?",
+        a: "Yes. Major public and private banks offer auction home loans up to 75-80% of the property value. Many participating banks offer in-principle pre-approved loans for their own auction properties listed on Bidwallah to expedite the 15-day payment settlement."
+    },
+    {
+        q: "What happens to my 10% EMD deposit if I lose the bid?",
+        a: "Your Earnest Money Deposit (EMD) is 100% safe and fully refunded by the bank. Unsuccessful bidders receive their full deposit credited back to their originating bank account within 24 to 48 working hours after the e-auction closes."
+    },
+    {
+        q: "How are reserve prices set by banks on Bidwallah?",
+        a: "Banks appoint government-registered approved valuers who assess the fair market value and realizable distressed asset value. Consequently, reserve prices on Bidwallah are often 15% to 35% below surrounding open-market rates."
+    }
+];
 
 export default function FaqSection() {
     const [openIdx, setOpenIdx] = useState(0);
+    const faqs = FAQS;
 
-    const faqs = [
-        {
-            q: "Is it legally safe to buy property through Bidwallah bank auctions?",
-            a: "Yes, 100%. Bank auctions on Bidwallah are conducted under the Securitisation and Reconstruction of Financial Assets and Enforcement of Security Interest (SARFAESI) Act, 2002. Upon full payment, the authorized officer issues an official Sale Certificate that confers clear, marketable title to the winning bidder free from all prior encumbrances."
-        },
-        {
-            q: "What is the difference between Symbolic and Physical Possession?",
-            a: "Physical possession means the bank has physically taken over the premises and can hand over vacant keys directly to you upon sale certificate registration. Symbolic possession means the bank holds legal title rights, but the formal physical eviction or DM court order handover is in progress."
-        },
-        {
-            q: "Can I get a home loan or commercial mortgage on a bank auction property?",
-            a: "Yes. Major public and private banks offer auction home loans up to 75-80% of the property value. Many participating banks offer in-principle pre-approved loans for their own auction properties listed on Bidwallah to expedite the 15-day payment settlement."
-        },
-        {
-            q: "What happens to my 10% EMD deposit if I lose the bid?",
-            a: "Your Earnest Money Deposit (EMD) is 100% safe and fully refunded by the bank. Unsuccessful bidders receive their full deposit credited back to their originating bank account within 24 to 48 working hours after the e-auction closes."
-        },
-        {
-            q: "How are reserve prices set by banks on Bidwallah?",
-            a: "Banks appoint government-registered approved valuers who assess the fair market value and realizable distressed asset value. Consequently, reserve prices on Bidwallah are often 15% to 35% below surrounding open-market rates."
-        }
-    ];
+    useEffect(() => {
+        if (typeof document === "undefined") return;
+        const script = document.createElement("script");
+        script.type = "application/ld+json";
+        script.setAttribute("data-seo-faq-jsonld", "true");
+        script.textContent = JSON.stringify({
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: FAQS.map((item) => ({
+                "@type": "Question",
+                name: item.q,
+                acceptedAnswer: {
+                    "@type": "Answer",
+                    text: item.a
+                }
+            }))
+        });
+        document.head.appendChild(script);
+        return () => {
+            script.remove();
+        };
+    }, []);
 
     return (
         <section className="py-16 sm:py-20 bg-white">

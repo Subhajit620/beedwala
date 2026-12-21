@@ -11,6 +11,7 @@ import AdminSidebar from "./AdminSidebar";
 import AdminTopbar from "./AdminTopbar";
 import AdminCommandPalette from "./AdminCommandPalette";
 import { fetchInquiries } from "../../services/adminService";
+import SeoHead from "../SeoHead";
 
 const DEFAULT_SIDEBAR_WIDTH = 256;
 const MIN_SIDEBAR_WIDTH = 200;
@@ -160,6 +161,7 @@ export default function AdminLayout() {
             className="relative min-h-screen w-full overflow-x-hidden bg-gradient-to-br from-gray-200/80 via-[#F3F4F6] to-red-50/50 text-gray-800 font-sans antialiased"
             style={{ "--admin-sidebar-width": `${effectiveSidebarWidth}px` }}
         >
+            <SeoHead title="Admin Console" noindex nofollow canonicalPath={location.pathname} />
             {/* Subtle Ambient Red & Gray Glassmorphic Backdrop */}
             <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
                 <div className="absolute -top-24 right-1/4 h-96 w-96 rounded-full bg-red-500/10 blur-3xl" />

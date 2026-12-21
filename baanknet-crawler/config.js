@@ -12,8 +12,8 @@ try {
 
 const MONGODB_URI = process.env.MONGODB_URI || "";
 const BAANKNET_API_URL = process.env.BAANKNET_API_URL || "https://baanknet.com/api/v1/property/detail/property-filter";
-const PAGE_SIZE = parseInt(process.env.PAGE_SIZE, 10) || 50;
-const REQUEST_DELAY_MS = parseInt(process.env.REQUEST_DELAY_MS, 10) || 1000;
+const PAGE_SIZE = parseInt(process.env.PAGE_SIZE, 10) || 100;
+const REQUEST_DELAY_MS = parseInt(process.env.REQUEST_DELAY_MS, 10) || 400;
 const MAX_RETRIES = parseInt(process.env.MAX_RETRIES, 10) || 3;
 const SYNC_INTERVAL_MINUTES = parseInt(process.env.SYNC_INTERVAL_MINUTES, 10) || 30;
 

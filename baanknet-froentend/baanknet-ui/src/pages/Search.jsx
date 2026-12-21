@@ -21,6 +21,7 @@ import PropertyGrid from "../components/PropertyGrid";
 import { PropertyGridSkeleton } from "../components/Loading";
 import EmptyState from "../components/EmptyState";
 import SearchBar from "../components/SearchBar";
+import SeoHead from "../components/SeoHead";
 
 export default function Search() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -225,6 +226,12 @@ export default function Search() {
 
     return (
         <main className="min-h-screen bg-slate-50 py-6 sm:py-12">
+            <SeoHead
+                title={filters.search ? `Search Results for "${filters.search}"` : "Search Bank Auction Properties"}
+                description="Search verified SARFAESI bank auction properties across India by city, bank, locality, reserve price, and possession status."
+                canonicalPath="/search"
+                noindex
+            />
             <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
                 {/* Search Bar Header */}
                 <div className="mb-6 sm:mb-8 rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-8 shadow-xs">

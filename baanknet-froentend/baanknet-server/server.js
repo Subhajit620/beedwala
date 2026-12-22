@@ -2886,6 +2886,7 @@ app.get("/robots.txt", (req, res) => {
         [
             "User-agent: *",
             "Allow: /",
+            "Allow: /sitemap.xml",
             "Disallow: /admin",
             "Disallow: /admin/",
             "Disallow: /api/",
@@ -2896,84 +2897,122 @@ app.get("/robots.txt", (req, res) => {
     );
 });
 
+const SITEMAP_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
+let sitemapCache = { xml: "", expiresAt: 0 };
+
 const handleSitemapXml = async (req, res) => {
     try {
+        const now = Date.now();
+        if (sitemapCache.xml && sitemapCache.expiresAt > now) {
+            res.set("Content-Type", "application/xml; charset=utf-8");
+            res.set("X-Content-Type-Options", "nosniff");
+            res.set("Cache-Control", "public, max-age=3600");
+            return res.status(200).send(sitemapCache.xml);
+        }
+
         const today = new Date().toISOString().split("T")[0];
 
-        // Strictly read-only query against active listings
-        const activeProperties =
-            mongoose.connection.readyState === 1
-                ? await Property.find({ isActive: true })
-                      .select("sourcePropertyId propertyUniqueId updatedAt createdOn cityName stateName")
-                      .sort({ updatedAt: -1 })
-                      .limit(5000)
-                      .lean()
-                : [];
+        // Ensure MongoDB connection is ready before read-only sitemap queries
+        if (mongoose.connection.readyState === 0 && process.env.MONGODB_URI) {
+            await mongoose.connect(process.env.MONGODB_URI, {
+                serverSelectionTimeoutMS: 15000,
+                tlsAllowInvalidCertificates: true
+            });
+        }
 
-        const staticUrls = [
-            { loc: `${SEO_SITE_URL}/`, lastmod: today, changefreq: "daily", priority: "1.0" },
-            { loc: `${SEO_SITE_URL}/properties`, lastmod: today, changefreq: "hourly", priority: "0.9" },
-            { loc: `${SEO_SITE_URL}/fresh-properties`, lastmod: today, changefreq: "daily", priority: "0.8" },
-            { loc: `${SEO_SITE_URL}/about`, lastmod: today, changefreq: "monthly", priority: "0.6" },
-            { loc: `${SEO_SITE_URL}/contact`, lastmod: today, changefreq: "monthly", priority: "0.6" }
-        ];
+        // Strictly read-only queries against active listings (zero DB writes)
+        let activeProperties = [];
+        let distinctStates = [];
+        let distinctCities = [];
+        let distinctBanks = [];
 
-        // Top unique cities & states for clean landing URLs (read-only derivation)
-        const topStates = new Set();
-        const topCities = new Set();
-        const propertyUrls = [];
+        if (mongoose.connection.readyState === 1) {
+            const [props, states, cities, banks] = await Promise.all([
+                Property.find({ isActive: true })
+                    .select("sourcePropertyId propertyUniqueId updatedAt createdOn")
+                    .sort({ updatedAt: -1 })
+                    .limit(45000)
+                    .lean(),
+                Property.distinct("stateName", { isActive: true, stateName: { $nin: [null, ""] } }),
+                Property.distinct("cityName", { isActive: true, cityName: { $nin: [null, ""] } }),
+                Property.distinct("bankName", { isActive: true, bankName: { $nin: [null, ""] } })
+            ]);
+            activeProperties = props || [];
+            distinctStates = (states || []).map((v) => String(v).trim()).filter(Boolean).sort();
+            distinctCities = (cities || []).map((v) => String(v).trim()).filter(Boolean).sort();
+            distinctBanks = (banks || []).map((v) => String(v).trim()).filter(Boolean).sort();
+        }
 
+        const seenLocs = new Set();
+        const urlEntries = [];
+        const addUrl = (loc, lastmod, changefreq, priority) => {
+            if (!loc || seenLocs.has(loc) || urlEntries.length >= 50000) return;
+            seenLocs.add(loc);
+            urlEntries.push({ loc, lastmod, changefreq, priority });
+        };
+
+        // 1. Core indexable static pages
+        addUrl(`${SEO_SITE_URL}/`, today, "daily", "1.0");
+        addUrl(`${SEO_SITE_URL}/properties`, today, "hourly", "0.9");
+        addUrl(`${SEO_SITE_URL}/fresh-properties`, today, "daily", "0.8");
+        addUrl(`${SEO_SITE_URL}/about`, today, "monthly", "0.6");
+        addUrl(`${SEO_SITE_URL}/contact`, today, "monthly", "0.6");
+
+        // 2. Property type category pages
+        for (const typeName of ["Residential", "Commercial", "Industrial"]) {
+            addUrl(`${SEO_SITE_URL}/properties?type=${encodeURIComponent(typeName)}`, today, "daily", "0.8");
+        }
+
+        // 3. All active State pages
+        for (const state of distinctStates) {
+            addUrl(`${SEO_SITE_URL}/properties?state=${encodeURIComponent(state)}`, today, "daily", "0.8");
+        }
+
+        // 4. All active City pages
+        for (const city of distinctCities) {
+            addUrl(`${SEO_SITE_URL}/properties?city=${encodeURIComponent(city)}`, today, "daily", "0.8");
+        }
+
+        // 5. All active Bank pages
+        for (const bank of distinctBanks) {
+            addUrl(`${SEO_SITE_URL}/properties?bank=${encodeURIComponent(bank)}`, today, "daily", "0.8");
+        }
+
+        // 6. All active Auction Property detail pages
         for (const item of activeProperties) {
             const id = item.sourcePropertyId || item.propertyUniqueId || (item._id ? String(item._id) : "");
             if (id) {
-                propertyUrls.push({
-                    loc: `${SEO_SITE_URL}/properties/${encodeURIComponent(String(id))}`,
-                    lastmod: formatIsoDate(item.updatedAt || item.createdOn),
-                    changefreq: "weekly",
-                    priority: "0.7"
-                });
-            }
-            if (item.stateName && topStates.size < 36) {
-                topStates.add(String(item.stateName).trim());
-            }
-            if (item.cityName && topCities.size < 60) {
-                topCities.add(String(item.cityName).trim());
+                addUrl(
+                    `${SEO_SITE_URL}/properties/${encodeURIComponent(String(id))}`,
+                    formatIsoDate(item.updatedAt || item.createdOn),
+                    "weekly",
+                    "0.7"
+                );
             }
         }
-
-        const locationUrls = [
-            ...Array.from(topStates).map((state) => ({
-                loc: `${SEO_SITE_URL}/properties?state=${encodeURIComponent(state)}`,
-                lastmod: today,
-                changefreq: "daily",
-                priority: "0.8"
-            })),
-            ...Array.from(topCities).map((city) => ({
-                loc: `${SEO_SITE_URL}/properties?city=${encodeURIComponent(city)}`,
-                lastmod: today,
-                changefreq: "daily",
-                priority: "0.8"
-            }))
-        ];
-
-        const allUrls = [...staticUrls, ...locationUrls, ...propertyUrls];
 
         const xmlParts = [
             '<?xml version="1.0" encoding="UTF-8"?>',
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
         ];
 
-        for (const u of allUrls) {
+        for (const u of urlEntries) {
             xmlParts.push(
                 `  <url><loc>${escapeXml(u.loc)}</loc><lastmod>${escapeXml(u.lastmod)}</lastmod><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`
             );
         }
 
         xmlParts.push("</urlset>");
+        const xmlOutput = xmlParts.join("\n");
+
+        if (activeProperties.length > 0) {
+            sitemapCache = { xml: xmlOutput, expiresAt: now + SITEMAP_CACHE_TTL_MS };
+        }
 
         res.set("Content-Type", "application/xml; charset=utf-8");
+        res.set("X-Content-Type-Options", "nosniff");
         res.set("Cache-Control", "public, max-age=3600");
-        res.status(200).send(xmlParts.join("\n"));
+        res.status(200).send(xmlOutput);
     } catch (error) {
         console.error("GET /sitemap.xml error:", error);
         res.status(500).set("Content-Type", "text/plain").send("Failed to generate sitemap");

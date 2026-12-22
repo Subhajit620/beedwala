@@ -259,6 +259,8 @@ export default function Properties() {
         const canonicalQuery = new URLSearchParams();
         if (filters.state) canonicalQuery.set("state", filters.state);
         if (filters.city) canonicalQuery.set("city", filters.city);
+        if (filters.bank) canonicalQuery.set("bank", filters.bank);
+        if (filters.propertyType) canonicalQuery.set("type", filters.propertyType);
         const qs = canonicalQuery.toString();
         const canonicalPath = qs ? `/properties?${qs}` : "/properties";
 

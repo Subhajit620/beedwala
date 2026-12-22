@@ -1,6 +1,7 @@
 # Bidwallah Technical SEO Robots Policy
 User-agent: *
 Allow: /
+Allow: /sitemap.xml
 Disallow: /admin
 Disallow: /admin/
 Disallow: /api/

@@ -1,4 +1,9 @@
-const mongoose = require("mongoose");
+let mongoose;
+try {
+    mongoose = require("mongoose");
+} catch {
+    mongoose = require("../baanknet-froentend/baanknet-server/node_modules/mongoose");
+}
 
 const syncLogSchema = new mongoose.Schema(
     {
@@ -84,4 +89,4 @@ const syncLogSchema = new mongoose.Schema(
 
 syncLogSchema.index({ createdAt: -1 });
 
-module.exports = mongoose.model("SyncLog", syncLogSchema);
+module.exports = mongoose.models.SyncLog || mongoose.model("SyncLog", syncLogSchema);

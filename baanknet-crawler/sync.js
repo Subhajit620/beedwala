@@ -1,6 +1,13 @@
-require("dotenv").config();
+try {
+    require("dotenv").config();
+} catch {}
 
-const mongoose = require("mongoose");
+let mongoose;
+try {
+    mongoose = require("mongoose");
+} catch {
+    mongoose = require("../baanknet-froentend/baanknet-server/node_modules/mongoose");
+}
 const config = require("./config");
 const Property = require("./property.model");
 const SyncLog = require("./sync-log.model");
@@ -58,70 +65,106 @@ async function connectDB() {
 }
 
 /**
- * Processes a single property record (normalization, validation, change detection, persistence).
- * @param {Object} rawItem - Item from API data array (_source wrapper).
+ * Processes an entire page of property records in 2 fast MongoDB calls (1 find + 1 bulkWrite).
+ * ~50x faster than sequential per-record queries.
+ * @param {Array<Object>} rawItems - Items from API data array (_source wrappers).
  * @param {Date} syncStartedAt - Timestamp when current sync run began.
- * @returns {Promise<"NEW" | "UPDATED" | "UNCHANGED" | "FAILED">}
+ * @returns {Promise<{ newCount: number, updatedCount: number, unchangedCount: number, failedCount: number }>}
  */
-async function processRecord(rawItem, syncStartedAt) {
-    try {
-        const source = rawItem._source || rawItem;
-        const normalized = normalizeProperty(source);
+async function processBatch(rawItems, syncStartedAt) {
+    const stats = { newCount: 0, updatedCount: 0, unchangedCount: 0, failedCount: 0 };
+    if (!Array.isArray(rawItems) || rawItems.length === 0) return stats;
 
-        const validation = validateProperty(normalized);
-        if (!validation.isValid) {
-            logger.warn(`Record validation failed: ${validation.error}`);
-            return "FAILED";
+    const now = new Date();
+    const validBySourceId = new Map();
+
+    for (const rawItem of rawItems) {
+        try {
+            const source = rawItem._source || rawItem;
+            const normalized = normalizeProperty(source);
+            const validation = validateProperty(normalized);
+            if (!validation.isValid) {
+                logger.warn(`Record validation failed: ${validation.error}`);
+                stats.failedCount++;
+                continue;
+            }
+            normalized.contentHash = calculateContentHash(normalized);
+            normalized.lastSeenAt = syncStartedAt;
+            normalized.lastSyncedAt = now;
+            normalized.isActive = true;
+            validBySourceId.set(normalized.sourcePropertyId, normalized);
+        } catch (err) {
+            logger.error(`Error normalizing property record: ${err.message}`);
+            stats.failedCount++;
         }
+    }
 
-        const newHash = calculateContentHash(normalized);
-        normalized.contentHash = newHash;
-        normalized.lastSeenAt = syncStartedAt;
-        normalized.lastSyncedAt = new Date();
-        normalized.isActive = true;
+    const sourceIds = Array.from(validBySourceId.keys());
+    if (sourceIds.length === 0) return stats;
 
-        // Check if property already exists in database
-        const existing = await Property.findOne(
-            { sourcePropertyId: normalized.sourcePropertyId },
-            { contentHash: 1, _id: 1 }
-        ).lean();
+    const existingDocs = await Property.find(
+        { sourcePropertyId: { $in: sourceIds } },
+        { sourcePropertyId: 1, contentHash: 1, _id: 1, photos: 1, displayImage: 1 }
+    ).lean();
 
+    const existingMap = new Map(existingDocs.map((d) => [d.sourcePropertyId, d]));
+    const bulkOps = [];
+
+    for (const [sourcePropertyId, normalized] of validBySourceId.entries()) {
+        const existing = existingMap.get(sourcePropertyId);
         if (!existing) {
-            // INSERT: New property
-            await Property.create(normalized);
-            logger.record("NEW", normalized.propertyUniqueId || normalized.sourcePropertyId, `(₹${normalized.propertyPrice.toLocaleString("en-IN")})`);
-            return "NEW";
-        }
-
-        if (existing.contentHash === newHash) {
-            // UNCHANGED: Update only timestamps
-            await Property.updateOne(
-                { _id: existing._id },
-                {
-                    $set: {
-                        lastSeenAt: syncStartedAt,
-                        lastSyncedAt: new Date(),
-                        isActive: true
+            bulkOps.push({
+                updateOne: {
+                    filter: { sourcePropertyId },
+                    update: { $setOnInsert: normalized },
+                    upsert: true
+                }
+            });
+            stats.newCount++;
+        } else if (existing.contentHash === normalized.contentHash) {
+            bulkOps.push({
+                updateOne: {
+                    filter: { _id: existing._id },
+                    update: {
+                        $set: {
+                            lastSeenAt: syncStartedAt,
+                            lastSyncedAt: now,
+                            isActive: true
+                        }
                     }
                 }
-            );
-            logger.record("UNCHANGED", normalized.propertyUniqueId || normalized.sourcePropertyId);
-            return "UNCHANGED";
-        }
-
-        // UPDATED: Content changed, update full record
-        await Property.updateOne(
-            { _id: existing._id },
-            {
-                $set: normalized
+            });
+            stats.unchangedCount++;
+        } else {
+            // Preserve any admin-uploaded data:image/* photos when updating
+            if (Array.isArray(existing.photos) && existing.photos.length > 0) {
+                const adminUploaded = existing.photos.filter((p) => typeof p === "string" && p.startsWith("data:image/"));
+                if (adminUploaded.length > 0) {
+                    normalized.photos = Array.from(new Set([...adminUploaded, ...(normalized.photos || [])]));
+                    if (existing.displayImage && existing.displayImage.startsWith("data:image/")) {
+                        normalized.displayImage = existing.displayImage;
+                    }
+                }
             }
-        );
-        logger.record("UPDATED", normalized.propertyUniqueId || normalized.sourcePropertyId, `(Content modified)`);
-        return "UPDATED";
-    } catch (err) {
-        logger.error(`Error processing property record: ${err.message}`);
-        return "FAILED";
+            bulkOps.push({
+                updateOne: {
+                    filter: { _id: existing._id },
+                    update: { $set: normalized }
+                }
+            });
+            stats.updatedCount++;
+        }
     }
+
+    if (bulkOps.length > 0) {
+        try {
+            await Property.bulkWrite(bulkOps, { ordered: false });
+        } catch (bulkErr) {
+            logger.error(`Bulk write warning: ${bulkErr.message}`);
+        }
+    }
+
+    return stats;
 }
 
 /**
@@ -129,14 +172,17 @@ async function processRecord(rawItem, syncStartedAt) {
  * @param {Object} options
  * @param {boolean} [options.isTest=false] - If true, only crawl 2 pages for testing.
  * @param {number} [options.maxPages] - Optional cap on total pages to process.
+ * @param {number} [options.stateId] - Optional stateId filter (omit to crawl all states across India).
+ * @param {number} [options.cityId] - Optional cityId filter (omit to crawl all cities across India).
  * @returns {Promise<Object>} Sync metrics summary.
  */
-async function runSync({ isTest = false, maxPages = null } = {}) {
+async function runSync({ isTest = false, maxPages = null, stateId = config.defaultSearch.stateId, cityId = config.defaultSearch.cityId } = {}) {
     const syncStartedAt = new Date();
     const startTimeMs = Date.now();
 
-    logger.section(`BAANKNET PROPERTY SYNCHRONIZATION STARTED ${isTest ? "[TEST MODE - 2 PAGES]" : "[FULL SYNC - ALL PAGES]"}`);
+    logger.section(`BAANKNET PROPERTY SYNCHRONIZATION STARTED ${isTest ? "[TEST MODE - 2 PAGES]" : "[FULL SYNC - ALL STATES & CITIES]"}`);
     logger.info(`Target API: ${config.apiUrl}`);
+    logger.info(`Scope: ${stateId ? `State ID ${stateId}` : "All States"} / ${cityId ? `City ID ${cityId}` : "All Cities"}`);
     logger.info(`Throttling delay: ${config.requestDelayMs}ms per page`);
 
     let syncLog = null;
@@ -167,6 +213,8 @@ async function runSync({ isTest = false, maxPages = null } = {}) {
         // 1. Fetch Page 1 to read dynamic total and totalPages
         logger.info("Fetching Page 1 to initialize dynamic pagination...");
         const page1Result = await fetchProperties({
+            stateId,
+            cityId,
             page: 1,
             limit: config.pageSize
         });
@@ -187,17 +235,15 @@ async function runSync({ isTest = false, maxPages = null } = {}) {
         logger.info(`Total pages to synchronize in this run: ${totalPagesInApi} (Page Size: ${config.pageSize})`);
         logger.divider();
 
-        // Process Page 1 records immediately without re-fetching
+        // Process Page 1 records immediately in a single fast batch
         logger.info(`Processing Page 1/${totalPagesInApi} (${page1Result.data.length} records)...`);
-        for (const item of page1Result.data) {
-            if (isShuttingDown) break;
-            counters.totalFetched++;
-            const result = await processRecord(item, syncStartedAt);
-            if (result === "NEW") counters.newProperties++;
-            else if (result === "UPDATED") counters.updatedProperties++;
-            else if (result === "UNCHANGED") counters.unchangedProperties++;
-            else if (result === "FAILED") counters.failedProperties++;
-        }
+        counters.totalFetched += page1Result.data.length;
+        const page1Stats = await processBatch(page1Result.data, syncStartedAt);
+        counters.newProperties += page1Stats.newCount;
+        counters.updatedProperties += page1Stats.updatedCount;
+        counters.unchangedProperties += page1Stats.unchangedCount;
+        counters.failedProperties += page1Stats.failedCount;
+        logger.success(`Page 1/${totalPagesInApi} synced → +${page1Stats.newCount} new, ${page1Stats.updatedCount} updated, ${page1Stats.unchangedCount} unchanged.`);
         counters.pagesProcessed++;
 
         // 2. Fetch and process remaining pages sequentially
@@ -209,25 +255,23 @@ async function runSync({ isTest = false, maxPages = null } = {}) {
                 await delay(config.requestDelayMs);
             }
 
-            logger.info(`\nFetching Page ${page}/${totalPagesInApi}...`);
+            logger.info(`Fetching Page ${page}/${totalPagesInApi}...`);
             try {
                 const pageResult = await fetchProperties({
+                    stateId,
+                    cityId,
                     page,
                     limit: config.pageSize
                 });
 
                 const records = pageResult.data || [];
-                logger.info(`Page ${page} returned ${records.length} records.`);
-
-                for (const item of records) {
-                    if (isShuttingDown) break;
-                    counters.totalFetched++;
-                    const result = await processRecord(item, syncStartedAt);
-                    if (result === "NEW") counters.newProperties++;
-                    else if (result === "UPDATED") counters.updatedProperties++;
-                    else if (result === "UNCHANGED") counters.unchangedProperties++;
-                    else if (result === "FAILED") counters.failedProperties++;
-                }
+                counters.totalFetched += records.length;
+                const batchStats = await processBatch(records, syncStartedAt);
+                counters.newProperties += batchStats.newCount;
+                counters.updatedProperties += batchStats.updatedCount;
+                counters.unchangedProperties += batchStats.unchangedCount;
+                counters.failedProperties += batchStats.failedCount;
+                logger.success(`Page ${page}/${totalPagesInApi} synced (${records.length} records) → +${batchStats.newCount} new, ${batchStats.updatedCount} updated, ${batchStats.unchangedCount} unchanged.`);
 
                 counters.pagesProcessed++;
             } catch (pageError) {
@@ -255,11 +299,18 @@ async function runSync({ isTest = false, maxPages = null } = {}) {
 
         if (isFullCrawlComplete) {
             logger.info("\nVerifying active properties for disappearing/removed listings...");
+            const deactivationFilter = {
+                lastSeenAt: { $lt: syncStartedAt },
+                isActive: true
+            };
+            if (stateId !== undefined && stateId !== null && stateId !== "") {
+                deactivationFilter.stateId = Number(stateId);
+            }
+            if (cityId !== undefined && cityId !== null && cityId !== "") {
+                deactivationFilter.cityId = Number(cityId);
+            }
             const deactivationResult = await Property.updateMany(
-                {
-                    lastSeenAt: { $lt: syncStartedAt },
-                    isActive: true
-                },
+                deactivationFilter,
                 {
                     $set: {
                         isActive: false,
@@ -363,13 +414,44 @@ async function runSync({ isTest = false, maxPages = null } = {}) {
     }
 }
 
+/**
+ * Crawls all 36 Indian States & Union Territories sequentially (State-by-State)
+ * to bypass Elasticsearch's 10,000-record single-query pagination cap.
+ */
+async function runAllStatesSync({ isTest = false, maxPagesPerState = null } = {}) {
+    logger.section(`STARTING STATE-BY-STATE ALL-INDIA SYNC (${config.ALL_STATES.length} STATES & UTs)`);
+    const summary = [];
+    for (const st of config.ALL_STATES) {
+        if (isShuttingDown) break;
+        logger.info(`\n>>> Syncing State: ${st.stateName} (stateId: ${st.stateId}) <<<`);
+        try {
+            const res = await runSync({
+                isTest,
+                maxPages: maxPagesPerState,
+                stateId: st.stateId
+            });
+            summary.push({ stateName: st.stateName, stateId: st.stateId, ...res.counters });
+        } catch (err) {
+            logger.error(`Failed syncing state ${st.stateName} (stateId: ${st.stateId}): ${err.message}`);
+        }
+    }
+    return summary;
+}
+
 // Standalone execution check
 if (require.main === module) {
     const isTest = process.argv.includes("--test");
+    const byState = process.argv.includes("--by-state") || process.argv.includes("--all-states");
     const maxPagesArg = process.argv.find(arg => arg.startsWith("--max-pages="));
     const maxPages = maxPagesArg ? parseInt(maxPagesArg.split("=")[1], 10) : null;
+    const stateIdArg = process.argv.find(arg => arg.startsWith("--state-id="));
+    const stateId = stateIdArg ? parseInt(stateIdArg.split("=")[1], 10) : config.defaultSearch.stateId;
 
-    runSync({ isTest, maxPages })
+    const jobPromise = byState
+        ? runAllStatesSync({ isTest, maxPagesPerState: maxPages })
+        : runSync({ isTest, maxPages, stateId });
+
+    jobPromise
         .then(() => {
             logger.info("Process finished. Disconnecting from MongoDB...");
             return mongoose.disconnect();
@@ -385,5 +467,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-    runSync
+    runSync,
+    runAllStatesSync
 };

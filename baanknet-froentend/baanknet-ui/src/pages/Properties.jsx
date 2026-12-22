@@ -9,15 +9,13 @@ import {
     ChevronsRight,
     LayoutGrid,
     List,
-    Compass,
-    SlidersHorizontal,
     Share2,
     Check
 } from "lucide-react";
+import { PropertyFinderIcon } from "../components/BrandIcons";
 
 import {
     fetchProperties,
-    fetchPropertyStats,
     fetchPropertyFacets
 } from "../services/propertyService";
 import PropertyFilters from "../components/PropertyFilters";
@@ -25,6 +23,7 @@ import PropertyGrid from "../components/PropertyGrid";
 import LocalityExplorer from "../components/LocalityExplorer";
 import { PropertyGridSkeleton } from "../components/Loading";
 import EmptyState from "../components/EmptyState";
+import SeoHead, { SITE_URL } from "../components/SeoHead";
 
 export default function Properties() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -49,8 +48,6 @@ export default function Properties() {
 
     // Dynamic facets and stats
     const [facets, setFacets] = useState(null);
-    const [availableStates, setAvailableStates] = useState(["West Bengal"]);
-    const [availableCities, setAvailableCities] = useState(["Kolkata"]);
     const [availableBanks, setAvailableBanks] = useState([]);
 
     // Filters state synchronized with searchParams
@@ -90,16 +87,6 @@ export default function Properties() {
             .catch((err) => {
                 console.warn("Failed to load facets:", err.message);
             });
-
-        fetchPropertyStats()
-            .then((res) => {
-                if (isMounted && res?.success && res?.data) {
-                    if (res.data.states && res.data.states.length > 0) {
-                        setAvailableStates(res.data.states);
-                    }
-                }
-            })
-            .catch(() => {});
 
         return () => {
             isMounted = false;
@@ -151,6 +138,7 @@ export default function Properties() {
     }, [page, limit, filters]);
 
     useEffect(() => {
+        // oxlint-disable-next-line react/set-state-in-effect -- intentional: fetch data when the page opens
         loadProperties();
     }, [loadProperties]);
 
@@ -254,8 +242,81 @@ export default function Properties() {
         return pages;
     };
 
+    // Dynamic SEO metadata based on active location / type / bank filters
+    const seoMeta = useMemo(() => {
+        const parts = [];
+        if (filters.propertySubType) parts.push(filters.propertySubType);
+        else if (filters.propertyType) parts.push(filters.propertyType);
+        parts.push("Bank Auction Properties");
+        if (filters.city) parts.push(`in ${filters.city}`);
+        else if (filters.state) parts.push(`in ${filters.state}`);
+        if (filters.bank) parts.push(`by ${filters.bank}`);
+
+        const title = `${parts.join(" ")} | Bidwallah`;
+        const locationLabel = filters.city || filters.state || "India";
+        const description = `Browse ${total > 0 ? `${total.toLocaleString("en-IN")} verified` : "verified"} SARFAESI bank auction properties in ${locationLabel}. Compare reserve prices, possession types, and direct bank notices on Bidwallah.`;
+
+        const canonicalQuery = new URLSearchParams();
+        if (filters.state) canonicalQuery.set("state", filters.state);
+        if (filters.city) canonicalQuery.set("city", filters.city);
+        if (filters.bank) canonicalQuery.set("bank", filters.bank);
+        if (filters.propertyType) canonicalQuery.set("type", filters.propertyType);
+        const qs = canonicalQuery.toString();
+        const canonicalPath = qs ? `/properties?${qs}` : "/properties";
+
+        const breadcrumbItems = [
+            { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+            { "@type": "ListItem", position: 2, name: "Bank Auction Properties", item: `${SITE_URL}/properties` }
+        ];
+        if (filters.state) {
+            breadcrumbItems.push({
+                "@type": "ListItem",
+                position: breadcrumbItems.length + 1,
+                name: filters.state,
+                item: `${SITE_URL}/properties?state=${encodeURIComponent(filters.state)}`
+            });
+        }
+        if (filters.city) {
+            breadcrumbItems.push({
+                "@type": "ListItem",
+                position: breadcrumbItems.length + 1,
+                name: filters.city,
+                item: `${SITE_URL}/properties?city=${encodeURIComponent(filters.city)}`
+            });
+        }
+
+        return {
+            title,
+            description,
+            canonicalPath,
+            noindex: Boolean(filters.search || filters.minPrice || filters.maxPrice || page > 1),
+            jsonLd: {
+                "@context": "https://schema.org",
+                "@graph": [
+                    {
+                        "@type": "CollectionPage",
+                        name: parts.join(" "),
+                        description,
+                        url: `${SITE_URL}${canonicalPath}`
+                    },
+                    {
+                        "@type": "BreadcrumbList",
+                        itemListElement: breadcrumbItems
+                    }
+                ]
+            }
+        };
+    }, [filters.propertySubType, filters.propertyType, filters.city, filters.state, filters.bank, filters.search, filters.minPrice, filters.maxPrice, total, page]);
+
     return (
         <main className="min-h-screen bg-slate-50 py-6 sm:py-12">
+            <SeoHead
+                title={seoMeta.title}
+                description={seoMeta.description}
+                canonicalPath={seoMeta.canonicalPath}
+                noindex={seoMeta.noindex}
+                jsonLd={seoMeta.jsonLd}
+            />
             <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
                 {/* Header Title & Discovery Summary */}
                 <div className="mb-6 sm:mb-8 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
@@ -267,7 +328,7 @@ export default function Properties() {
                             Bank Auction Asset Marketplace
                         </h1>
                         <p className="mt-1.5 text-xs sm:text-sm text-slate-500 max-w-2xl">
-                            Search and inspect verified SARFAESI bank auction notices across residential apartments, commercial plots, and industrial complexes in Kolkata.
+                            Search and inspect verified SARFAESI bank auction notices across residential apartments, commercial plots, and industrial complexes across all states and cities in India.
                         </p>
                     </div>
 
@@ -300,8 +361,6 @@ export default function Properties() {
                     onChange={handleFilterChange}
                     onReset={handleResetFilters}
                     facets={facets}
-                    states={availableStates}
-                    cities={availableCities}
                     types={types}
                     subTypes={subTypes}
                     banks={availableBanks}
@@ -358,7 +417,7 @@ export default function Properties() {
                                     : "text-slate-500 hover:text-slate-900"
                             }`}
                         >
-                            <Compass size={14} />
+                            <PropertyFinderIcon size={14} />
                             <span>Hubs & Map</span>
                         </button>
                     </div>

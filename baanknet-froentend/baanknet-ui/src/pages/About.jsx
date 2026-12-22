@@ -7,10 +7,34 @@ import {
     FileCheck2,
     ArrowRight
 } from "lucide-react";
+import SeoHead, { SITE_URL } from "../components/SeoHead";
 
 export default function About() {
     return (
         <main className="min-h-screen bg-slate-50 py-8 sm:py-16">
+            <SeoHead
+                title="About Bidwallah — India's Transparent Bank Auction Property Platform"
+                description="Learn how Bidwallah aggregates and verifies SARFAESI bank auction notices, residential flats, commercial offices, and direct sale properties across India."
+                canonicalPath="/about"
+                jsonLd={{
+                    "@context": "https://schema.org",
+                    "@graph": [
+                        {
+                            "@type": "AboutPage",
+                            name: "About Bidwallah",
+                            url: `${SITE_URL}/about`,
+                            description: "Bidwallah organizes and presents verified bank auction properties directly from India's authorized financial institutions."
+                        },
+                        {
+                            "@type": "BreadcrumbList",
+                            itemListElement: [
+                                { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+                                { "@type": "ListItem", position: 2, name: "About", item: `${SITE_URL}/about` }
+                            ]
+                        }
+                    ]
+                }}
+            />
             <div className="mx-auto max-w-5xl px-3 sm:px-6 lg:px-8">
                 {/* Hero Header */}
                 <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-14">

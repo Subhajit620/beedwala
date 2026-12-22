@@ -1,4 +1,9 @@
-const mongoose = require("mongoose");
+let mongoose;
+try {
+    mongoose = require("mongoose");
+} catch {
+    mongoose = require("../baanknet-froentend/baanknet-server/node_modules/mongoose");
+}
 
 const propertySchema = new mongoose.Schema(
     {
@@ -27,6 +32,7 @@ const propertySchema = new mongoose.Schema(
 
         propertyTitle: String,
         propertyHeading: String,
+        propertyDescription: String,
 
         propertySubTypeId: Number,
         propertySubType: {
@@ -91,6 +97,14 @@ const propertySchema = new mongoose.Schema(
         borrowerAddress: String,
 
         locality: String,
+        latitude: {
+            type: Number,
+            index: true
+        },
+        longitude: {
+            type: Number,
+            index: true
+        },
 
         propTypeOfActionId: Number,
         propTypeOfAction: String,
@@ -136,4 +150,4 @@ propertySchema.index({ isActive: 1, createdOn: -1 });
 propertySchema.index({ isActive: 1, propertyPrice: 1 });
 propertySchema.index({ stateName: 1, cityName: 1, bankName: 1 });
 
-module.exports = mongoose.model("Property", propertySchema);
+module.exports = mongoose.models.Property || mongoose.model("Property", propertySchema);

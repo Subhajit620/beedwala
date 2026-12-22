@@ -16,8 +16,6 @@ const { chromium } = require("playwright");
             {
                 data: {
                     search: {
-                        stateId: 36,
-                        cityId: 7391,
                         propTypeOfActionId: []
                     },
 

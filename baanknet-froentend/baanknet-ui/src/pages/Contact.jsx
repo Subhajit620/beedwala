@@ -5,11 +5,11 @@ import {
     MapPin,
     Send,
     CheckCircle2,
-    ShieldCheck,
-    AlertCircle
+    ShieldCheck
 } from "lucide-react";
 import { createInquiry } from "../services/adminService";
 import { useApp } from "../context/AppContext";
+import SeoHead, { SITE_URL } from "../components/SeoHead";
 
 export default function Contact() {
     const { addToast } = useApp();
@@ -51,6 +51,29 @@ export default function Contact() {
 
     return (
         <main className="min-h-screen bg-slate-50 py-8 sm:py-16">
+            <SeoHead
+                title="Contact Bidwallah — Bank Auction Support & Property Desk"
+                description="Contact Bidwallah for bank auction property inquiries, SARFAESI e-auction guidance, EMD assistance, or direct property site visits."
+                canonicalPath="/contact"
+                jsonLd={{
+                    "@context": "https://schema.org",
+                    "@graph": [
+                        {
+                            "@type": "ContactPage",
+                            name: "Contact Bidwallah",
+                            url: `${SITE_URL}/contact`,
+                            description: "Reach out to the Bidwallah property & auction desk for assistance."
+                        },
+                        {
+                            "@type": "BreadcrumbList",
+                            itemListElement: [
+                                { "@type": "ListItem", position: 1, name: "Home", item: `${SITE_URL}/` },
+                                { "@type": "ListItem", position: 2, name: "Contact", item: `${SITE_URL}/contact` }
+                            ]
+                        }
+                    ]
+                }}
+            />
             <div className="mx-auto max-w-5xl px-3 sm:px-6 lg:px-8">
                 {/* Header */}
                 <div className="text-center max-w-2xl mx-auto mb-10 sm:mb-12">
@@ -89,8 +112,10 @@ export default function Contact() {
                                         <Phone size={16} />
                                     </div>
                                     <div>
-                                        <span className="text-xs font-bold text-slate-400 uppercase block">Helpline</span>
-                                        <span className="text-slate-800 font-semibold">+91 (033) 2400-0199</span>
+                                        <span className="text-xs font-bold text-slate-400 uppercase block">Helpline &amp; Site Visit</span>
+                                        <a href="tel:+917439409340" className="text-slate-900 font-extrabold hover:text-amber-600 transition">
+                                            +91 74394 09340
+                                        </a>
                                     </div>
                                 </div>
 

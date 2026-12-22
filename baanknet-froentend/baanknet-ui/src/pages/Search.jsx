@@ -14,7 +14,6 @@ import {
 
 import {
     fetchProperties,
-    fetchPropertyStats,
     fetchPropertyFacets
 } from "../services/propertyService";
 import PropertyFilters from "../components/PropertyFilters";
@@ -22,6 +21,7 @@ import PropertyGrid from "../components/PropertyGrid";
 import { PropertyGridSkeleton } from "../components/Loading";
 import EmptyState from "../components/EmptyState";
 import SearchBar from "../components/SearchBar";
+import SeoHead from "../components/SeoHead";
 
 export default function Search() {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -42,8 +42,6 @@ export default function Search() {
 
     // Dynamic facets and stats
     const [facets, setFacets] = useState(null);
-    const [availableStates, setAvailableStates] = useState(["West Bengal"]);
-    const [availableCities, setAvailableCities] = useState(["Kolkata"]);
     const [availableBanks, setAvailableBanks] = useState([]);
 
     const queryParam = searchParams.get("q") || searchParams.get("search") || "";
@@ -82,26 +80,17 @@ export default function Search() {
             })
             .catch(() => {});
 
-        fetchPropertyStats()
-            .then((res) => {
-                if (isMounted && res?.success && res?.data) {
-                    if (res.data.states && res.data.states.length > 0) {
-                        setAvailableStates(res.data.states);
-                    }
-                }
-            })
-            .catch(() => {});
-
         return () => {
             isMounted = false;
         };
     }, []);
 
-    // Sync queryParam if URL changes from outside
-    useEffect(() => {
-        const q = searchParams.get("q") || searchParams.get("search") || "";
-        setFilters((prev) => ({ ...prev, search: q }));
-    }, [searchParams]);
+    // Sync queryParam if URL changes from outside (adjusting state during render instead of in an effect)
+    const [prevQueryParam, setPrevQueryParam] = useState(queryParam);
+    if (queryParam !== prevQueryParam) {
+        setPrevQueryParam(queryParam);
+        setFilters((prev) => ({ ...prev, search: queryParam }));
+    }
 
     // Load paginated properties from backend
     const loadProperties = useCallback(async () => {
@@ -148,6 +137,7 @@ export default function Search() {
     }, [page, limit, filters]);
 
     useEffect(() => {
+        // oxlint-disable-next-line react/set-state-in-effect -- intentional: fetch data when the page opens
         loadProperties();
     }, [loadProperties]);
 
@@ -236,6 +226,12 @@ export default function Search() {
 
     return (
         <main className="min-h-screen bg-slate-50 py-6 sm:py-12">
+            <SeoHead
+                title={filters.search ? `Search Results for "${filters.search}"` : "Search Bank Auction Properties"}
+                description="Search verified SARFAESI bank auction properties across India by city, bank, locality, reserve price, and possession status."
+                canonicalPath="/search"
+                noindex
+            />
             <div className="mx-auto max-w-7xl px-3 sm:px-6 lg:px-8">
                 {/* Search Bar Header */}
                 <div className="mb-6 sm:mb-8 rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-8 shadow-xs">
@@ -255,7 +251,8 @@ export default function Search() {
                     </h1>
 
                     <p className="mt-1 text-xs sm:text-sm text-slate-500 mb-5">
-                        Found <strong className="text-slate-950 font-bold">{total.toLocaleString("en-IN")}</strong> matching bank notices in Kolkata
+                        Found <strong className="text-slate-950 font-bold">{total.toLocaleString("en-IN")}</strong> matching bank notices{" "}
+                        {filters.city ? `in ${filters.city}` : filters.state ? `in ${filters.state}` : "across India"}
                     </p>
 
                     <SearchBar
@@ -271,8 +268,6 @@ export default function Search() {
                     onChange={handleFilterChange}
                     onReset={handleResetFilters}
                     facets={facets}
-                    states={availableStates}
-                    cities={availableCities}
                     types={types}
                     subTypes={subTypes}
                     banks={availableBanks}

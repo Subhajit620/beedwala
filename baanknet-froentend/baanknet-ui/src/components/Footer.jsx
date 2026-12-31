@@ -51,6 +51,11 @@ export default function Footer() {
                                 </Link>
                             </li>
                             <li>
+                                <Link to="/bank-auction-properties-bangalore" className="hover:text-amber-400 transition">
+                                    Bangalore Auction Guide 2027
+                                </Link>
+                            </li>
+                            <li>
                                 <Link to="/about" className="hover:text-amber-400 transition">
                                     About Bidwallah
                                 </Link>

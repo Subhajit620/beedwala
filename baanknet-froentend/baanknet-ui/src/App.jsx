@@ -26,6 +26,8 @@ import About from "./pages/About";
 import Contact from "./pages/Contact";
 import NotFound from "./pages/NotFound";
 
+const BangaloreAuctionGuide = lazy(() => import("./pages/BangaloreAuctionGuide"));
+
 // Lazy-loaded Admin Portal Components & Pages (reduces public initial JS bundle for Core Web Vitals)
 const AdminProtectedRoute = lazy(() => import("./components/admin/AdminProtectedRoute"));
 const AdminLayout = lazy(() => import("./components/admin/AdminLayout"));
@@ -120,6 +122,7 @@ export default function App() {
                                 <Route path="/search" element={<Search />} />
                                 <Route path="/about" element={<About />} />
                                 <Route path="/contact" element={<Contact />} />
+                                <Route path="/bank-auction-properties-bangalore" element={<BangaloreAuctionGuide />} />
                                 <Route path="*" element={<NotFound />} />
                             </Route>
 

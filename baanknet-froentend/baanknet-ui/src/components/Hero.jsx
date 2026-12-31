@@ -296,12 +296,12 @@ export default function Hero({ stats = {}, freshCount = 0, properties = [], fres
 
                             {/* Search Form Card */}
                             <div className="rounded-3xl bg-white p-3.5 sm:p-4 shadow-xl shadow-slate-200/70 border border-slate-200">
-                                <form onSubmit={handleSearch} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                                    {/* Keyword / Property Title */}
-                                    <div className="sm:col-span-12 md:col-span-5 flex items-center rounded-2xl bg-slate-50 border border-slate-200/90 px-3.5 py-2.5 focus-within:border-amber-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/15 transition">
-                                        <Search size={17} className="text-slate-400 mr-2 shrink-0" />
+                                <form onSubmit={handleSearch} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-3">
+                                    {/* Row 1: Keyword / Property Title (Full Width for Comfortable Typing) */}
+                                    <div className="sm:col-span-12 flex items-center min-h-[54px] rounded-2xl bg-slate-50 border border-slate-200/90 px-3.5 py-2.5 focus-within:border-amber-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/15 transition">
+                                        <Search size={18} className="text-slate-400 mr-2.5 shrink-0" />
                                         <div className="flex-1 min-w-0">
-                                            <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                                            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-tight mb-0.5">
                                                 Property / Title / ID
                                             </label>
                                             <input
@@ -309,25 +309,26 @@ export default function Hero({ stats = {}, freshCount = 0, properties = [], fres
                                                 value={searchQuery}
                                                 onChange={(e) => setSearchQuery(e.target.value)}
                                                 placeholder="e.g. Flat, Land, IDIB..."
-                                                className="w-full bg-transparent text-xs font-semibold text-slate-900 placeholder-slate-400 outline-none truncate"
+                                                className="w-full bg-transparent text-sm font-semibold text-slate-900 placeholder-slate-400 outline-none truncate"
                                             />
                                         </div>
                                         {searchQuery && (
                                             <button
                                                 type="button"
                                                 onClick={() => setSearchQuery("")}
-                                                className="text-xs text-slate-400 hover:text-slate-600 font-bold px-1"
+                                                aria-label="Clear search query"
+                                                className="ml-1.5 flex h-6 w-6 items-center justify-center rounded-full text-xs text-slate-400 hover:bg-slate-200/70 hover:text-slate-700 font-bold transition cursor-pointer shrink-0"
                                             >
                                                 ✕
                                             </button>
                                         )}
                                     </div>
 
-                                    {/* Bank Name */}
-                                    <div className="sm:col-span-6 md:col-span-3 flex items-center rounded-2xl bg-slate-50 border border-slate-200/90 px-3.5 py-2.5 focus-within:border-amber-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/15 transition">
-                                        <Landmark size={17} className="text-amber-600 mr-2 shrink-0" />
+                                    {/* Row 2: Bank Name */}
+                                    <div className="sm:col-span-6 xl:col-span-4 flex items-center min-h-[54px] rounded-2xl bg-slate-50 border border-slate-200/90 px-3.5 py-2.5 focus-within:border-amber-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/15 transition">
+                                        <Landmark size={18} className="text-amber-600 mr-2.5 shrink-0" />
                                         <div className="flex-1 min-w-0">
-                                            <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                                            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-tight mb-0.5">
                                                 Bank Name
                                             </label>
                                             <input
@@ -335,16 +336,16 @@ export default function Hero({ stats = {}, freshCount = 0, properties = [], fres
                                                 value={selectedBank}
                                                 onChange={(e) => setSelectedBank(e.target.value)}
                                                 placeholder="e.g. HDFC Bank, SBI"
-                                                className="w-full bg-transparent text-xs font-semibold text-slate-900 placeholder-slate-400 outline-none truncate"
+                                                className="w-full bg-transparent text-sm font-semibold text-slate-900 placeholder-slate-400 outline-none truncate"
                                             />
                                         </div>
                                     </div>
 
-                                    {/* City / State with 1-Click GPS Button */}
-                                    <div className="sm:col-span-6 md:col-span-2 flex items-center rounded-2xl bg-slate-50 border border-slate-200/90 px-3 py-2.5 focus-within:border-amber-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/15 transition">
-                                        <MapPin size={17} className="text-rose-500 mr-1.5 shrink-0" />
+                                    {/* Row 2: City / State with 1-Click GPS Button */}
+                                    <div className="sm:col-span-6 xl:col-span-5 flex items-center min-h-[54px] rounded-2xl bg-slate-50 border border-slate-200/90 px-3.5 py-2.5 focus-within:border-amber-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-amber-500/15 transition">
+                                        <MapPin size={18} className="text-rose-500 mr-2 shrink-0" />
                                         <div className="flex-1 min-w-0">
-                                            <label className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                                            <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 leading-tight mb-0.5">
                                                 City / State
                                             </label>
                                             <input
@@ -352,30 +353,32 @@ export default function Hero({ stats = {}, freshCount = 0, properties = [], fres
                                                 value={selectedLocation}
                                                 onChange={(e) => setSelectedLocation(e.target.value)}
                                                 placeholder="All India / City..."
-                                                className="w-full bg-transparent text-xs font-semibold text-slate-900 placeholder-slate-400 outline-none truncate"
+                                                className="w-full bg-transparent text-sm font-semibold text-slate-900 placeholder-slate-400 outline-none truncate"
                                             />
                                         </div>
                                         <button
                                             type="button"
                                             onClick={() => requestUserLocation(false)}
                                             title="Auto-detect my GPS location"
-                                            className="ml-1 rounded-lg p-1 text-amber-600 hover:bg-amber-100 transition cursor-pointer shrink-0"
+                                            aria-label="Auto-detect my GPS location"
+                                            className="ml-1.5 flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 border border-amber-200/70 text-amber-600 hover:bg-amber-100 hover:text-amber-700 transition cursor-pointer shrink-0"
                                         >
                                             <Navigation
-                                                size={13}
+                                                size={14}
                                                 className={locationStatus === "detecting" ? "animate-spin" : ""}
                                             />
                                         </button>
                                     </div>
 
-                                    {/* Submit Search Button */}
-                                    <div className="sm:col-span-12 md:col-span-2">
+                                    {/* Row 2: Prominent Responsive Submit Search Button */}
+                                    <div className="sm:col-span-12 xl:col-span-3 flex">
                                         <button
                                             type="submit"
-                                            className="w-full h-full min-h-[48px] flex items-center justify-center gap-1.5 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:to-amber-800 text-xs font-black text-white shadow-md shadow-amber-500/25 transition duration-200 active:scale-[0.98] cursor-pointer"
+                                            className="group w-full min-h-[54px] px-5 flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-amber-500 via-amber-600 to-amber-700 hover:from-amber-600 hover:via-amber-700 hover:to-amber-800 text-sm font-black tracking-wide text-white shadow-lg shadow-amber-500/30 hover:shadow-amber-600/40 transition-all duration-200 active:scale-[0.98] whitespace-nowrap cursor-pointer"
                                         >
+                                            <Search size={16} className="shrink-0" />
                                             <span>Search</span>
-                                            <ArrowRight size={14} />
+                                            <ArrowRight size={15} className="shrink-0 transition-transform duration-200 group-hover:translate-x-0.5" />
                                         </button>
                                     </div>
                                 </form>
